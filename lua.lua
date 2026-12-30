@@ -1047,18 +1047,7 @@ function Library:CreateWindow(cfg)
     Window._blurObj = blurObj
 
     -- Soft ambient drop shadow behind main window
-    local shadow = Core.New("Frame", {
-        Name = "DropShadow",
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.new(0.5, 0, 0.5, 6),
-        Size = UDim2.new(1, 20, 1, 20),
-        BackgroundColor3 = Color3.new(0, 0, 0),
-        BackgroundTransparency = 0.72,
-        BorderSizePixel = 0,
-        ZIndex = 9,
-        Parent = main,
-    })
-    Core.Corner(shadow, 18)
+
 
     -- ========================================================================
     -- Header Bar (Title, Subtitle, Dynamic Tags, FPS/Ping Pill, Buttons)
@@ -4924,17 +4913,6 @@ local function attachWindowModals(Window)
         Core.Corner(card, 12)
         Core.ApplyGlass(card, themeCtrl, { Glass = self._glassEnabled, BlurStrength = "Light" })
 
-        local shadow = Core.New("Frame", {
-            AnchorPoint = Vector2.new(0.5, 0.5),
-            Position = UDim2.new(0.5, 0, 0.5, 6),
-            Size = UDim2.new(1, 22, 1, 22),
-            BackgroundColor3 = Color3.new(0, 0, 0),
-            BackgroundTransparency = 0.65,
-            BorderSizePixel = 0,
-            ZIndex = baseZ + 1,
-            Parent = card,
-        })
-        Core.Corner(shadow, 18)
 
         local dScale = Core.New("UIScale", { Scale = 0.88, Parent = card })
         local scaleSpring = Core.Spring.new(0.88, 340, 25, function(s)
