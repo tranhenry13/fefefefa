@@ -2405,8 +2405,110 @@ end
 -- END OF CHUNK 2 / 4
 -- ============================================================================
 -- ModernUI Library v2.1.0 | CHUNK 3 OF 4: Controls, Groups & Dependency Boxes
--- Paste directly after Chunk 2.
+-- Paste directly after Chunk 2 (replaces previous Chunk 3).
 -- ============================================================================
+
+-- Override Core.Ripple with a zero-child color-flash feedback animation so
+-- clicking buttons NEVER inserts growing Frames, stretches AutomaticSize
+-- buttons/cards, or expands ScrollingFrame AutomaticCanvasSize.
+do
+    local TweenService = game:GetService("TweenService")
+    local flashStates = setmetatable({}, { __mode = "k" })
+    local hookedTargets = setmetatable({}, { __mode = "k" })
+    local IN_INFO = TweenInfo.new(0.045, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+    local OUT_INFO = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+
+    local function colorDist(a, b)
+        return math.abs(a.R - b.R) + math.abs(a.G - b.G) + math.abs(a.B - b.B)
+    end
+
+    local function cancelFlash(target)
+        local st = flashStates[target]
+        if not st then return end
+        st.cancelled = true
+        st.gen += 1
+        if st.tween then
+            pcall(function() st.tween:Cancel() end)
+            st.tween = nil
+        end
+        flashStates[target] = nil
+    end
+
+    function Core.Ripple(target, color, _inputPos, restColor)
+        if typeof(target) ~= "Instance" or not target:IsA("GuiObject") or not target.Parent then
+            return
+        end
+
+        if not hookedTargets[target] then
+            hookedTargets[target] = true
+            target.Destroying:Connect(function()
+                cancelFlash(target)
+            end)
+        end
+
+        local st = flashStates[target]
+        local baseColor, baseTrans
+        if st and not st.cancelled then
+            baseColor = (typeof(restColor) == "Color3") and restColor or st.baseColor
+            baseTrans = st.baseTrans
+            st.baseColor = baseColor
+            if st.tween then
+                pcall(function() st.tween:Cancel() end)
+                st.tween = nil
+            end
+            st.gen += 1
+        else
+            baseColor = (typeof(restColor) == "Color3") and restColor or target.BackgroundColor3
+            baseTrans = target.BackgroundTransparency
+            st = { baseColor = baseColor, baseTrans = baseTrans, gen = 1, cancelled = false }
+            flashStates[target] = st
+        end
+
+        local myGen = st.gen
+        local tint = (typeof(color) == "Color3") and color or Color3.new(1, 1, 1)
+        local isGhost = baseTrans >= 0.95
+
+        local goalIn, goalOut, peakColor, peakTrans
+        if isGhost then
+            peakColor = tint
+            peakTrans = 0.86
+            goalIn = { BackgroundColor3 = peakColor, BackgroundTransparency = peakTrans }
+            goalOut = { BackgroundColor3 = baseColor, BackgroundTransparency = baseTrans }
+        else
+            peakColor = baseColor:Lerp(tint, 0.20)
+            peakTrans = baseTrans
+            goalIn = { BackgroundColor3 = peakColor }
+            goalOut = { BackgroundColor3 = baseColor }
+        end
+
+        local inTween = TweenService:Create(target, IN_INFO, goalIn)
+        st.tween = inTween
+        inTween.Completed:Connect(function(playbackState)
+            if playbackState ~= Enum.PlaybackState.Completed then return end
+            if st.cancelled or st.gen ~= myGen or not target.Parent then return end
+
+            -- Abort restoring if hover/leave/tab-switch/theme updated the button mid-flash
+            if isGhost and math.abs(target.BackgroundTransparency - peakTrans) > 0.03 then
+                flashStates[target] = nil
+                return
+            end
+            if (not isGhost) and colorDist(target.BackgroundColor3, peakColor) > 0.03 then
+                flashStates[target] = nil
+                return
+            end
+
+            local outTween = TweenService:Create(target, OUT_INFO, goalOut)
+            st.tween = outTween
+            outTween.Completed:Connect(function(outState)
+                if outState == Enum.PlaybackState.Completed and st.gen == myGen then
+                    flashStates[target] = nil
+                end
+            end)
+            outTween:Play()
+        end)
+        inTween:Play()
+    end
+end
 
 local function notifyFallback(window, payload)
     if type(window.Notify) == "function" then
@@ -2658,6 +2760,7 @@ function Library._AttachControls(container, window)
         if isButton then
             card.Text = ""
             card.AutoButtonColor = false
+            card.ClipsDescendants = true
         end
         themeCtrl:Bind(card, "BackgroundColor3", "Card")
         Core.Corner(card, 8)
@@ -2911,6 +3014,7 @@ function Library._AttachControls(container, window)
             BackgroundTransparency = 0.25,
             Text = "Copy",
             AutoButtonColor = false,
+            ClipsDescendants = true,
             ZIndex = 14,
             Parent = head,
         })
@@ -2946,6 +3050,7 @@ function Library._AttachControls(container, window)
         themeCtrl:Bind(codeLbl, "TextColor3", "Text")
 
         maid:Add(copyBtn.MouseButton1Click:Connect(function()
+            Core.Ripple(copyBtn, Color3.new(1, 1, 1), nil, themeCtrl.Colors.Elevated)
             local ok = Core.SafeCopy(codeStr)
             copyBtn.Text = ok and "Copied!" or "N/A"
             task.delay(1.4, function() if copyBtn.Parent then copyBtn.Text = "Copy" end end)
@@ -2968,6 +3073,7 @@ function Library._AttachControls(container, window)
         local name = tostring(cfg.Name or "Community")
         local invite = tostring(cfg.Invite or "")
         local desc = tostring(cfg.Description or invite)
+        local discordColor = Color3.fromRGB(88, 101, 242)
         local card, _, rec = makeCard(0, name .. " " .. desc, cfg.Tooltip, false)
         Core.Pad(card, 9, 9, 11, 11)
 
@@ -2984,9 +3090,10 @@ function Library._AttachControls(container, window)
             AnchorPoint = Vector2.new(1, 0.5),
             Position = UDim2.fromScale(1, 0.5),
             Size = UDim2.fromOffset(96, 28),
-            BackgroundColor3 = Color3.fromRGB(88, 101, 242),
+            BackgroundColor3 = discordColor,
             Text = Core.Loc(cfg.ButtonText or "Copy Invite"),
             AutoButtonColor = false,
+            ClipsDescendants = true,
             ZIndex = 14,
             Parent = card,
         })
@@ -2994,7 +3101,7 @@ function Library._AttachControls(container, window)
         Core.Corner(joinBtn, 7)
 
         maid:Add(joinBtn.MouseButton1Click:Connect(function()
-            Core.Ripple(joinBtn, Color3.new(1, 1, 1))
+            Core.Ripple(joinBtn, Color3.new(1, 1, 1), nil, discordColor)
             local ok = Core.SafeCopy(invite)
             notifyFallback(window, {
                 Title = ok and "Invite Copied" or "Invite Link",
@@ -3097,6 +3204,7 @@ function Library._AttachControls(container, window)
         local h = makeBase(btn, rec)
         local armed, armGen = false, 0
         local origText = Core.Loc(name)
+        local isHovered = false
 
         local function trigger(bypassGuard)
             if h._IsLocked() then return end
@@ -3122,6 +3230,7 @@ function Library._AttachControls(container, window)
         end
 
         maid:Add(btn.MouseEnter:Connect(function()
+            isHovered = true
             if h._IsLocked() then return end
             Core.Tween(btn, "Fast", {
                 BackgroundColor3 = themeCtrl.Colors[hoverToken],
@@ -3129,6 +3238,7 @@ function Library._AttachControls(container, window)
             })
         end))
         maid:Add(btn.MouseLeave:Connect(function()
+            isHovered = false
             Core.Tween(btn, "Fast", {
                 BackgroundColor3 = themeCtrl.Colors[bgToken],
                 BackgroundTransparency = (variant == "default") and 0.12 or 0.06,
@@ -3136,7 +3246,9 @@ function Library._AttachControls(container, window)
         end))
         maid:Add(btn.InputBegan:Connect(function(inp)
             if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-                if not h._IsLocked() then Core.Ripple(btn, Color3.new(1, 1, 1), inp.Position) end
+                if not h._IsLocked() then
+                    Core.Ripple(btn, Color3.new(1, 1, 1), inp.Position, themeCtrl.Colors[isHovered and hoverToken or bgToken])
+                end
             end
         end))
         maid:Add(btn.MouseButton1Click:Connect(function() trigger(false) end))
@@ -3243,7 +3355,7 @@ function Library._AttachControls(container, window)
 
         maid:Add(card.MouseButton1Click:Connect(function()
             if h._IsLocked() then return end
-            Core.Ripple(card, themeCtrl.Colors.Accent)
+            Core.Ripple(card, themeCtrl.Colors.Accent, nil, themeCtrl.Colors.Card)
             applyValue(not value, true)
         end))
 
