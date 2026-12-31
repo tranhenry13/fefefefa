@@ -2607,6 +2607,11 @@ function Library:CreateWindow(cfg)
     end
 
     function Window:CreateTab(name, iconName)
+        if type(name) == "table" then
+            local cfg = name
+            name = cfg.Name or cfg.Title or "Tab"
+            icon = cfg.Icon
+        end
         local tabName = tostring(name or ("Tab " .. (#self._tabOrder + 1)))
         local orderIdx = #self._tabOrder + 1
 
@@ -2883,6 +2888,498 @@ do
             outTween:Play()
         end)
         inTween:Play()
+    end
+end
+-- ============================================================================
+-- Extended Procedural Vector Icon Pack (80+ icons, 50+ aliases)
+-- Works without external asset IDs; auto-recolors on theme switch.
+-- ============================================================================
+do
+    local origCreateIcon  = Core.CreateIcon
+    local origRecolorIcon = Core.RecolorIcon
+    local vectorIcons     = setmetatable({}, { __mode = "k" })
+
+    -- Icons confirmed rendered by Chunk 1; set USE_PACK_ONLY = true to draw all uniformly
+    local USE_PACK_ONLY = false
+    local KEEP_ORIGINAL = {
+        ["home"] = true, ["sliders"] = true, ["list"] = true, ["bell"] = true,
+        ["settings"] = true, ["search"] = true, ["eye"] = true, ["folder"] = true,
+        ["info"] = true, ["trash"] = true, ["code"] = true, ["lock"] = true,
+        ["check"] = true, ["chevron-right"] = true, ["chevron-down"] = true,
+    }
+
+    local ALIASES = {
+        ["cog"] = "settings", ["gear"] = "settings", ["house"] = "home", ["lobby"] = "home",
+        ["menu"] = "list", ["bars"] = "list", ["sliders-horizontal"] = "sliders",
+        ["alert"] = "alert-triangle", ["warning"] = "alert-triangle", ["warn"] = "alert-triangle",
+        ["refresh"] = "refresh-cw", ["reload"] = "refresh-cw", ["sync"] = "refresh-cw",
+        ["undo"] = "rotate-ccw", ["reset"] = "rotate-ccw",
+        ["close"] = "x", ["cancel"] = "x", ["cross"] = "x",
+        ["add"] = "plus", ["remove"] = "minus",
+        ["bolt"] = "zap", ["flash"] = "zap", ["lightning"] = "zap", ["speed"] = "zap",
+        ["gamepad"] = "gamepad-2", ["game"] = "gamepad-2",
+        ["clipboard"] = "copy", ["duplicate"] = "copy",
+        ["pin"] = "map-pin", ["location"] = "map-pin", ["waypoint"] = "map-pin",
+        ["chip"] = "cpu", ["perf"] = "cpu", ["performance"] = "cpu",
+        ["aim"] = "crosshair", ["aimbot"] = "crosshair",
+        ["visual"] = "eye", ["visuals"] = "eye", ["esp"] = "eye",
+        ["player"] = "user", ["players"] = "users", ["group"] = "users",
+        ["misc"] = "wrench", ["tool"] = "wrench", ["tools"] = "wrench", ["utility"] = "wrench",
+        ["database"] = "server", ["servers"] = "server",
+        ["teleport"] = "navigation", ["tp"] = "navigation", ["send"] = "navigation",
+        ["color"] = "palette", ["theme"] = "palette", ["brush"] = "palette",
+        ["console"] = "terminal", ["cmd"] = "terminal", ["script"] = "terminal",
+        ["floppy"] = "save", ["disk"] = "save",
+        ["picture"] = "image", ["photo"] = "image",
+        ["grid"] = "layout", ["panel"] = "layout", ["split"] = "columns", ["row"] = "columns",
+        ["branch"] = "git-branch", ["pulse"] = "activity", ["stats"] = "activity",
+        ["light"] = "sun", ["day"] = "sun", ["dark"] = "moon", ["night"] = "moon",
+        ["fire"] = "flame", ["security"] = "shield", ["safe"] = "shield", ["whitelist"] = "shield",
+        ["login"] = "log-in", ["join"] = "log-in", ["enter"] = "log-in",
+        ["logout"] = "log-out", ["leave"] = "log-out", ["exit"] = "log-out",
+        ["random"] = "shuffle", ["hop"] = "shuffle", ["power-off"] = "power",
+        ["tag"] = "hash", ["id"] = "hash", ["time"] = "clock", ["timer"] = "clock",
+        ["web"] = "globe", ["world"] = "globe", ["ping"] = "wifi", ["signal"] = "wifi",
+        ["favorite"] = "star", ["fav"] = "star", ["like"] = "heart",
+        ["keybind"] = "key", ["bind"] = "key", ["cube"] = "box", ["part"] = "box",
+        ["doc"] = "file", ["note"] = "file", ["toggle"] = "toggle-right", ["dot"] = "circle",
+        ["trash2"] = "trash-2", ["trash"] = "trash-2",
+    }
+
+    local function recOf(root)
+        local r = vectorIcons[root]
+        if not r then
+            r = { fills = {}, strokes = {} }
+            vectorIcons[root] = r
+        end
+        return r
+    end
+
+    local function line(root, col, th, x1, y1, x2, y2)
+        local dx, dy = x2 - x1, y2 - y1
+        local len = math.sqrt(dx * dx + dy * dy)
+        if len < 0.001 then return end
+        local f = Instance.new("Frame")
+        f.AnchorPoint = Vector2.new(0.5, 0.5)
+        f.Position = UDim2.fromScale((x1 + x2) * 0.5, (y1 + y2) * 0.5)
+        f.Size = UDim2.new(len, th * 0.45, 0, th)
+        f.Rotation = math.deg(math.atan2(dy, dx))
+        f.BackgroundColor3 = col
+        f.BorderSizePixel = 0
+        f.ZIndex = root.ZIndex
+        f.Parent = root
+        local uc = Instance.new("UICorner")
+        uc.CornerRadius = UDim.new(0.5, 0)
+        uc.Parent = f
+        table.insert(recOf(root).fills, f)
+    end
+
+    local function poly(root, col, th, pts)
+        for i = 1, #pts - 1 do
+            line(root, col, th, pts[i][1], pts[i][2], pts[i + 1][1], pts[i + 1][2])
+        end
+    end
+
+    local function rect(root, col, th, cx, cy, w, h, cr, filled)
+        local f = Instance.new("Frame")
+        f.AnchorPoint = Vector2.new(0.5, 0.5)
+        f.Position = UDim2.fromScale(cx, cy)
+        f.Size = UDim2.fromScale(w, h)
+        f.BorderSizePixel = 0
+        f.ZIndex = root.ZIndex
+        f.Parent = root
+        local uc = Instance.new("UICorner")
+        uc.CornerRadius = UDim.new(cr or 0.18, 0)
+        uc.Parent = f
+        if filled then
+            f.BackgroundColor3 = col
+            f.BackgroundTransparency = 0
+            table.insert(recOf(root).fills, f)
+        else
+            f.BackgroundTransparency = 1
+            local st = Instance.new("UIStroke")
+            st.Thickness = th
+            st.Color = col
+            st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+            st.Parent = f
+            table.insert(recOf(root).strokes, st)
+        end
+    end
+
+    local function circle(root, col, th, cx, cy, d, filled)
+        rect(root, col, th, cx, cy, d, d, 0.5, filled)
+    end
+
+    local function arc(root, col, th, cx, cy, rad, a0, a1, segs)
+        local n = segs or 8
+        local px, py
+        for i = 0, n do
+            local a = math.rad(a0 + (a1 - a0) * (i / n))
+            local x, y = cx + math.cos(a) * rad, cy + math.sin(a) * rad
+            if px then line(root, col, th, px, py, x, y) end
+            px, py = x, y
+        end
+    end
+
+    local I = {}
+
+    -- General & Navigation
+    I["home"] = function(r, c, th)
+        poly(r, c, th, { {0.16,0.48}, {0.5,0.18}, {0.84,0.48} })
+        poly(r, c, th, { {0.24,0.44}, {0.24,0.82}, {0.76,0.82}, {0.76,0.44} })
+        poly(r, c, th, { {0.42,0.82}, {0.42,0.58}, {0.58,0.58}, {0.58,0.82} })
+    end
+    I["list"] = function(r, c, th)
+        line(r, c, th, 0.18,0.28, 0.82,0.28); line(r, c, th, 0.18,0.50, 0.82,0.50); line(r, c, th, 0.18,0.72, 0.82,0.72)
+    end
+    I["search"] = function(r, c, th)
+        circle(r, c, th, 0.44,0.44, 0.50, false); line(r, c, th, 0.62,0.62, 0.84,0.84)
+    end
+    I["settings"] = function(r, c, th)
+        circle(r, c, th, 0.5,0.5, 0.50, false); circle(r, c, th, 0.5,0.5, 0.22, false)
+        for i = 0, 7 do
+            local a = math.rad(i * 45)
+            line(r, c, th, 0.5 + math.cos(a)*0.25, 0.5 + math.sin(a)*0.25, 0.5 + math.cos(a)*0.40, 0.5 + math.sin(a)*0.40)
+        end
+    end
+    I["sliders"] = function(r, c, th)
+        line(r, c, th, 0.16,0.26, 0.84,0.26); circle(r, c, th, 0.36,0.26, 0.16, true)
+        line(r, c, th, 0.16,0.50, 0.84,0.50); circle(r, c, th, 0.66,0.50, 0.16, true)
+        line(r, c, th, 0.16,0.74, 0.84,0.74); circle(r, c, th, 0.44,0.74, 0.16, true)
+    end
+    I["info"] = function(r, c, th)
+        circle(r, c, th, 0.5,0.5, 0.72, false); circle(r, c, th, 0.5,0.32, 0.10, true); line(r, c, th, 0.5,0.46, 0.5,0.70)
+    end
+    I["alert-triangle"] = function(r, c, th)
+        poly(r, c, th, { {0.5,0.14}, {0.86,0.82}, {0.14,0.82}, {0.5,0.14} })
+        line(r, c, th, 0.5,0.40, 0.5,0.60); circle(r, c, th, 0.5,0.71, 0.08, true)
+    end
+    I["bell"] = function(r, c, th)
+        line(r, c, th, 0.22,0.70, 0.78,0.70); line(r, c, th, 0.28,0.70, 0.28,0.44)
+        arc(r, c, th, 0.5,0.44, 0.22, 180,360, 8); line(r, c, th, 0.72,0.44, 0.72,0.70)
+        arc(r, c, th, 0.5,0.72, 0.09, 0,180, 5)
+    end
+    I["check"] = function(r, c, th) poly(r, c, th, { {0.20,0.52}, {0.41,0.73}, {0.80,0.28} }) end
+    I["x"] = function(r, c, th) line(r, c, th, 0.24,0.24, 0.76,0.76); line(r, c, th, 0.76,0.24, 0.24,0.76) end
+    I["plus"] = function(r, c, th) line(r, c, th, 0.5,0.20, 0.5,0.80); line(r, c, th, 0.20,0.5, 0.80,0.5) end
+    I["minus"] = function(r, c, th) line(r, c, th, 0.20,0.5, 0.80,0.5) end
+    I["circle"] = function(r, c, th) circle(r, c, th, 0.5,0.5, 0.62, false) end
+
+    -- Arrows & Chevrons
+    I["chevron-right"] = function(r, c, th) poly(r, c, th, { {0.36,0.24}, {0.64,0.50}, {0.36,0.76} }) end
+    I["chevron-left"]  = function(r, c, th) poly(r, c, th, { {0.64,0.24}, {0.36,0.50}, {0.64,0.76} }) end
+    I["chevron-down"]  = function(r, c, th) poly(r, c, th, { {0.24,0.36}, {0.50,0.64}, {0.76,0.36} }) end
+    I["chevron-up"]    = function(r, c, th) poly(r, c, th, { {0.24,0.64}, {0.50,0.36}, {0.76,0.64} }) end
+    I["arrow-up"]      = function(r, c, th) line(r, c, th, 0.5,0.80, 0.5,0.20); poly(r, c, th, { {0.26,0.44}, {0.5,0.20}, {0.74,0.44} }) end
+    I["arrow-down"]    = function(r, c, th) line(r, c, th, 0.5,0.20, 0.5,0.80); poly(r, c, th, { {0.26,0.56}, {0.5,0.80}, {0.74,0.56} }) end
+    I["arrow-left"]    = function(r, c, th) line(r, c, th, 0.80,0.5, 0.20,0.5); poly(r, c, th, { {0.44,0.26}, {0.20,0.5}, {0.44,0.74} }) end
+    I["arrow-right"]   = function(r, c, th) line(r, c, th, 0.20,0.5, 0.80,0.5); poly(r, c, th, { {0.56,0.26}, {0.80,0.5}, {0.56,0.74} }) end
+
+    -- Server, Network & Universal Script Icons
+    I["server"] = function(r, c, th)
+        rect(r, c, th, 0.5,0.30, 0.72,0.28, 0.24, false); rect(r, c, th, 0.5,0.70, 0.72,0.28, 0.24, false)
+        circle(r, c, th, 0.29,0.30, 0.08, true); circle(r, c, th, 0.29,0.70, 0.08, true)
+        line(r, c, th, 0.48,0.30, 0.70,0.30); line(r, c, th, 0.48,0.70, 0.70,0.70)
+    end
+    I["zap"] = function(r, c, th)
+        poly(r, c, th, { {0.56,0.12}, {0.20,0.56}, {0.49,0.56}, {0.42,0.88}, {0.80,0.44}, {0.51,0.44}, {0.56,0.12} })
+    end
+    I["activity"] = function(r, c, th)
+        poly(r, c, th, { {0.12,0.50}, {0.28,0.50}, {0.38,0.18}, {0.54,0.82}, {0.66,0.38}, {0.74,0.50}, {0.88,0.50} })
+    end
+    I["compass"] = function(r, c, th)
+        circle(r, c, th, 0.5,0.5, 0.72, false)
+        poly(r, c, th, { {0.66,0.34}, {0.55,0.55}, {0.34,0.66}, {0.45,0.45}, {0.66,0.34} })
+    end
+    I["navigation"] = function(r, c, th)
+        poly(r, c, th, { {0.84,0.16}, {0.46,0.84}, {0.42,0.54}, {0.16,0.46}, {0.84,0.16} })
+    end
+    I["map-pin"] = function(r, c, th)
+        poly(r, c, th, { {0.5,0.88}, {0.24,0.54}, {0.22,0.36}, {0.34,0.18}, {0.5,0.14}, {0.66,0.18}, {0.78,0.36}, {0.76,0.54}, {0.5,0.88} })
+        circle(r, c, th, 0.5,0.40, 0.20, false)
+    end
+    I["crosshair"] = function(r, c, th)
+        circle(r, c, th, 0.5,0.5, 0.58, false)
+        line(r, c, th, 0.5,0.08, 0.5,0.26); line(r, c, th, 0.5,0.74, 0.5,0.92)
+        line(r, c, th, 0.08,0.5, 0.26,0.5); line(r, c, th, 0.74,0.5, 0.92,0.5)
+    end
+    I["target"] = function(r, c, th)
+        circle(r, c, th, 0.5,0.5, 0.72, false); circle(r, c, th, 0.5,0.5, 0.40, false); circle(r, c, th, 0.5,0.5, 0.12, true)
+    end
+    I["wrench"] = function(r, c, th)
+        line(r, c, th, 0.20,0.80, 0.50,0.50)
+        poly(r, c, th, { {0.46,0.46}, {0.46,0.26}, {0.62,0.14}, {0.76,0.18}, {0.62,0.32}, {0.68,0.38}, {0.82,0.24}, {0.86,0.38}, {0.74,0.54}, {0.54,0.54} })
+    end
+    I["cpu"] = function(r, c, th)
+        rect(r, c, th, 0.5,0.5, 0.46,0.46, 0.14, false); rect(r, c, th, 0.5,0.5, 0.18,0.18, 0.1, false)
+        for _, p in ipairs({ 0.37, 0.63 }) do
+            line(r, c, th, p,0.14, p,0.27); line(r, c, th, p,0.73, p,0.86)
+            line(r, c, th, 0.14,p, 0.27,p); line(r, c, th, 0.73,p, 0.86,p)
+        end
+    end
+    I["shield"] = function(r, c, th)
+        poly(r, c, th, { {0.5,0.12}, {0.80,0.24}, {0.78,0.54}, {0.5,0.88}, {0.22,0.54}, {0.20,0.24}, {0.5,0.12} })
+    end
+    I["power"] = function(r, c, th)
+        line(r, c, th, 0.5,0.15, 0.5,0.48); arc(r, c, th, 0.5,0.53, 0.30, -52,232, 12)
+    end
+    I["globe"] = function(r, c, th)
+        circle(r, c, th, 0.5,0.5, 0.72, false); line(r, c, th, 0.14,0.5, 0.86,0.5); rect(r, c, th, 0.5,0.5, 0.34,0.72, 0.5, false)
+    end
+    I["wifi"] = function(r, c, th)
+        arc(r, c, th, 0.5,0.74, 0.52, -132,-48, 8); arc(r, c, th, 0.5,0.74, 0.34, -132,-48, 7)
+        arc(r, c, th, 0.5,0.74, 0.16, -132,-48, 5); circle(r, c, th, 0.5,0.76, 0.11, true)
+    end
+    I["clock"] = function(r, c, th)
+        circle(r, c, th, 0.5,0.5, 0.72, false); poly(r, c, th, { {0.5,0.28}, {0.5,0.50}, {0.66,0.60} })
+    end
+
+    -- Players, Vision & Theme
+    I["eye"] = function(r, c, th)
+        poly(r, c, th, { {0.12,0.50}, {0.32,0.28}, {0.68,0.28}, {0.88,0.50} })
+        poly(r, c, th, { {0.12,0.50}, {0.32,0.72}, {0.68,0.72}, {0.88,0.50} })
+        circle(r, c, th, 0.5,0.5, 0.24, false)
+    end
+    I["eye-off"] = function(r, c, th)
+        I["eye"](r, c, th); line(r, c, th, 0.16,0.16, 0.84,0.84)
+    end
+    I["user"] = function(r, c, th)
+        circle(r, c, th, 0.5,0.32, 0.28, false); arc(r, c, th, 0.5,0.86, 0.28, 185,355, 8)
+    end
+    I["users"] = function(r, c, th)
+        circle(r, c, th, 0.38,0.33, 0.25, false); arc(r, c, th, 0.38,0.85, 0.24, 185,355, 8)
+        circle(r, c, th, 0.69,0.38, 0.19, false); arc(r, c, th, 0.69,0.85, 0.18, 240,355, 6)
+    end
+    I["user-check"] = function(r, c, th)
+        circle(r, c, th, 0.38,0.32, 0.26, false); arc(r, c, th, 0.38,0.86, 0.24, 185,355, 8)
+        poly(r, c, th, { {0.64,0.54}, {0.73,0.64}, {0.89,0.44} })
+    end
+    I["user-plus"] = function(r, c, th)
+        circle(r, c, th, 0.38,0.32, 0.26, false); arc(r, c, th, 0.38,0.86, 0.24, 185,355, 8)
+        line(r, c, th, 0.76,0.42, 0.76,0.66); line(r, c, th, 0.64,0.54, 0.88,0.54)
+    end
+    I["sun"] = function(r, c, th)
+        circle(r, c, th, 0.5,0.5, 0.34, false)
+        for i = 0, 7 do
+            local a = math.rad(i * 45)
+            line(r, c, th, 0.5 + math.cos(a)*0.28, 0.5 + math.sin(a)*0.28, 0.5 + math.cos(a)*0.40, 0.5 + math.sin(a)*0.40)
+        end
+    end
+    I["moon"] = function(r, c, th)
+        poly(r, c, th, { {0.60,0.16}, {0.35,0.26}, {0.24,0.50}, {0.35,0.74}, {0.60,0.84}, {0.78,0.72}, {0.56,0.68}, {0.44,0.50}, {0.56,0.32}, {0.78,0.28}, {0.60,0.16} })
+    end
+    I["palette"] = function(r, c, th)
+        circle(r, c, th, 0.5,0.5, 0.74, false)
+        circle(r, c, th, 0.36,0.36, 0.10, true); circle(r, c, th, 0.60,0.34, 0.10, true)
+        circle(r, c, th, 0.68,0.56, 0.10, true); circle(r, c, th, 0.40,0.64, 0.10, true)
+    end
+
+    -- Actions, Files & Controls
+    I["copy"] = function(r, c, th)
+        rect(r, c, th, 0.59,0.59, 0.46,0.48, 0.16, false)
+        poly(r, c, th, { {0.62,0.26}, {0.62,0.20}, {0.20,0.20}, {0.20,0.64}, {0.28,0.64} })
+    end
+    I["hash"] = function(r, c, th)
+        line(r, c, th, 0.38,0.18, 0.32,0.82); line(r, c, th, 0.68,0.18, 0.62,0.82)
+        line(r, c, th, 0.18,0.38, 0.84,0.38); line(r, c, th, 0.16,0.62, 0.82,0.62)
+    end
+    I["refresh-cw"] = function(r, c, th)
+        arc(r, c, th, 0.5,0.5, 0.30, 20,310, 12); poly(r, c, th, { {0.69,0.13}, {0.71,0.29}, {0.55,0.29} })
+    end
+    I["rotate-ccw"] = function(r, c, th)
+        arc(r, c, th, 0.5,0.5, 0.30, -130,160, 12); poly(r, c, th, { {0.31,0.13}, {0.29,0.29}, {0.45,0.29} })
+    end
+    I["shuffle"] = function(r, c, th)
+        poly(r, c, th, { {0.16,0.30}, {0.38,0.30}, {0.62,0.70}, {0.84,0.70} })
+        poly(r, c, th, { {0.16,0.70}, {0.38,0.70}, {0.62,0.30}, {0.84,0.30} })
+        poly(r, c, th, { {0.72,0.20}, {0.84,0.30}, {0.72,0.40} })
+        poly(r, c, th, { {0.72,0.60}, {0.84,0.70}, {0.72,0.80} })
+    end
+    I["log-in"] = function(r, c, th)
+        poly(r, c, th, { {0.56,0.18}, {0.80,0.18}, {0.80,0.82}, {0.56,0.82} })
+        line(r, c, th, 0.16,0.50, 0.62,0.50); poly(r, c, th, { {0.46,0.34}, {0.62,0.50}, {0.46,0.66} })
+    end
+    I["log-out"] = function(r, c, th)
+        poly(r, c, th, { {0.44,0.18}, {0.20,0.18}, {0.20,0.82}, {0.44,0.82} })
+        line(r, c, th, 0.40,0.50, 0.84,0.50); poly(r, c, th, { {0.68,0.34}, {0.84,0.50}, {0.68,0.66} })
+    end
+    I["save"] = function(r, c, th)
+        rect(r, c, th, 0.5,0.5, 0.72,0.72, 0.14, false)
+        rect(r, c, th, 0.44,0.26, 0.36,0.20, 0.06, false); rect(r, c, th, 0.5,0.70, 0.44,0.24, 0.06, false)
+    end
+    I["trash-2"] = function(r, c, th)
+        line(r, c, th, 0.18,0.28, 0.82,0.28); poly(r, c, th, { {0.38,0.28}, {0.38,0.18}, {0.62,0.18}, {0.62,0.28} })
+        poly(r, c, th, { {0.26,0.28}, {0.30,0.84}, {0.70,0.84}, {0.74,0.28} })
+        line(r, c, th, 0.43,0.42, 0.43,0.70); line(r, c, th, 0.57,0.42, 0.57,0.70)
+    end
+    I["download"] = function(r, c, th)
+        line(r, c, th, 0.5,0.18, 0.5,0.62); poly(r, c, th, { {0.30,0.44}, {0.5,0.62}, {0.70,0.44} })
+        poly(r, c, th, { {0.18,0.68}, {0.18,0.82}, {0.82,0.82}, {0.82,0.68} })
+    end
+    I["upload"] = function(r, c, th)
+        line(r, c, th, 0.5,0.62, 0.5,0.18); poly(r, c, th, { {0.30,0.36}, {0.5,0.18}, {0.70,0.36} })
+        poly(r, c, th, { {0.18,0.68}, {0.18,0.82}, {0.82,0.82}, {0.82,0.68} })
+    end
+    I["link"] = function(r, c, th)
+        rect(r, c, th, 0.34,0.5, 0.38,0.30, 0.5, false); rect(r, c, th, 0.66,0.5, 0.38,0.30, 0.5, false)
+        line(r, c, th, 0.40,0.5, 0.60,0.5)
+    end
+    I["external-link"] = function(r, c, th)
+        poly(r, c, th, { {0.48,0.22}, {0.20,0.22}, {0.20,0.80}, {0.78,0.80}, {0.78,0.52} })
+        line(r, c, th, 0.46,0.54, 0.82,0.18); poly(r, c, th, { {0.58,0.18}, {0.82,0.18}, {0.82,0.42} })
+    end
+    I["terminal"] = function(r, c, th)
+        poly(r, c, th, { {0.20,0.32}, {0.42,0.50}, {0.20,0.68} }); line(r, c, th, 0.48,0.68, 0.80,0.68)
+    end
+    I["code"] = function(r, c, th)
+        poly(r, c, th, { {0.34,0.28}, {0.16,0.50}, {0.34,0.72} })
+        poly(r, c, th, { {0.66,0.28}, {0.84,0.50}, {0.66,0.72} }); line(r, c, th, 0.55,0.22, 0.45,0.78)
+    end
+    I["folder"] = function(r, c, th)
+        poly(r, c, th, { {0.16,0.26}, {0.42,0.26}, {0.50,0.36}, {0.84,0.36}, {0.84,0.78}, {0.16,0.78}, {0.16,0.26} })
+    end
+    I["file"] = function(r, c, th)
+        poly(r, c, th, { {0.24,0.14}, {0.58,0.14}, {0.76,0.32}, {0.76,0.86}, {0.24,0.86}, {0.24,0.14} })
+        poly(r, c, th, { {0.58,0.14}, {0.58,0.32}, {0.76,0.32} })
+    end
+    I["image"] = function(r, c, th)
+        rect(r, c, th, 0.5,0.5, 0.72,0.72, 0.14, false); circle(r, c, th, 0.36,0.36, 0.14, true)
+        poly(r, c, th, { {0.18,0.72}, {0.42,0.50}, {0.56,0.62}, {0.70,0.46}, {0.82,0.72} })
+    end
+    I["lock"] = function(r, c, th)
+        rect(r, c, th, 0.5,0.64, 0.58,0.42, 0.16, false)
+        arc(r, c, th, 0.5,0.41, 0.18, 180,360, 8); line(r, c, th, 0.32,0.41, 0.32,0.46); line(r, c, th, 0.68,0.41, 0.68,0.46)
+    end
+    I["unlock"] = function(r, c, th)
+        rect(r, c, th, 0.5,0.64, 0.58,0.42, 0.16, false)
+        arc(r, c, th, 0.5,0.36, 0.18, 180,330, 8); line(r, c, th, 0.32,0.36, 0.32,0.46)
+    end
+    I["key"] = function(r, c, th)
+        circle(r, c, th, 0.32,0.68, 0.32, false); line(r, c, th, 0.44,0.56, 0.82,0.18)
+        line(r, c, th, 0.74,0.26, 0.86,0.38); line(r, c, th, 0.64,0.36, 0.74,0.46)
+    end
+    I["toggle-right"] = function(r, c, th)
+        rect(r, c, th, 0.5,0.5, 0.80,0.48, 0.5, false); circle(r, c, th, 0.66,0.5, 0.28, true)
+    end
+    I["toggle-left"] = function(r, c, th)
+        rect(r, c, th, 0.5,0.5, 0.80,0.48, 0.5, false); circle(r, c, th, 0.34,0.5, 0.28, true)
+    end
+    I["layout"] = function(r, c, th)
+        rect(r, c, th, 0.5,0.5, 0.72,0.72, 0.14, false); line(r, c, th, 0.16,0.38, 0.84,0.38); line(r, c, th, 0.42,0.38, 0.42,0.84)
+    end
+    I["columns"] = function(r, c, th)
+        rect(r, c, th, 0.5,0.5, 0.72,0.72, 0.14, false); line(r, c, th, 0.5,0.16, 0.5,0.84)
+    end
+    I["layers"] = function(r, c, th)
+        poly(r, c, th, { {0.5,0.18}, {0.82,0.34}, {0.5,0.50}, {0.18,0.34}, {0.5,0.18} })
+        poly(r, c, th, { {0.18,0.50}, {0.5,0.66}, {0.82,0.50} }); poly(r, c, th, { {0.18,0.66}, {0.5,0.82}, {0.82,0.66} })
+    end
+    I["git-branch"] = function(r, c, th)
+        line(r, c, th, 0.30,0.28, 0.30,0.72); circle(r, c, th, 0.30,0.22, 0.18, false)
+        circle(r, c, th, 0.30,0.78, 0.18, false); circle(r, c, th, 0.72,0.30, 0.18, false)
+        poly(r, c, th, { {0.72,0.39}, {0.64,0.56}, {0.30,0.62} })
+    end
+    I["box"] = function(r, c, th)
+        poly(r, c, th, { {0.5,0.14}, {0.82,0.32}, {0.82,0.68}, {0.5,0.86}, {0.18,0.68}, {0.18,0.32}, {0.5,0.14} })
+        poly(r, c, th, { {0.18,0.32}, {0.5,0.50}, {0.82,0.32} }); line(r, c, th, 0.5,0.50, 0.5,0.86)
+    end
+
+    -- Gaming & Misc
+    I["gamepad-2"] = function(r, c, th)
+        rect(r, c, th, 0.5,0.52, 0.78,0.48, 0.32, false)
+        line(r, c, th, 0.25,0.52, 0.41,0.52); line(r, c, th, 0.33,0.44, 0.33,0.60)
+        circle(r, c, th, 0.64,0.47, 0.09, true); circle(r, c, th, 0.72,0.57, 0.09, true)
+    end
+    I["sword"] = function(r, c, th)
+        line(r, c, th, 0.22,0.78, 0.78,0.22); line(r, c, th, 0.24,0.52, 0.48,0.76)
+        poly(r, c, th, { {0.66,0.18}, {0.82,0.18}, {0.82,0.34} })
+    end
+    I["crown"] = function(r, c, th)
+        poly(r, c, th, { {0.16,0.74}, {0.16,0.32}, {0.36,0.50}, {0.50,0.24}, {0.64,0.50}, {0.84,0.32}, {0.84,0.74}, {0.16,0.74} })
+    end
+    I["flame"] = function(r, c, th)
+        poly(r, c, th, { {0.50,0.12}, {0.74,0.42}, {0.78,0.64}, {0.66,0.82}, {0.50,0.88}, {0.34,0.82}, {0.22,0.64}, {0.28,0.44}, {0.40,0.34}, {0.40,0.48}, {0.50,0.12} })
+    end
+    I["star"] = function(r, c, th)
+        local pts = {}
+        for i = 0, 10 do
+            local a = math.rad(-90 + i * 36)
+            local rad = (i % 2 == 0) and 0.39 or 0.17
+            pts[#pts + 1] = { 0.5 + math.cos(a) * rad, 0.5 + math.sin(a) * rad }
+        end
+        poly(r, c, th, pts)
+    end
+    I["heart"] = function(r, c, th)
+        poly(r, c, th, { {0.5,0.82}, {0.18,0.50}, {0.18,0.32}, {0.30,0.22}, {0.42,0.24}, {0.5,0.34}, {0.58,0.24}, {0.70,0.22}, {0.82,0.32}, {0.82,0.50}, {0.5,0.82} })
+    end
+    I["flag"] = function(r, c, th)
+        line(r, c, th, 0.24,0.86, 0.24,0.16); poly(r, c, th, { {0.24,0.18}, {0.80,0.22}, {0.70,0.40}, {0.80,0.56}, {0.24,0.56} })
+    end
+    I["bookmark"] = function(r, c, th)
+        poly(r, c, th, { {0.26,0.16}, {0.74,0.16}, {0.74,0.84}, {0.50,0.66}, {0.26,0.84}, {0.26,0.16} })
+    end
+    I["play"] = function(r, c, th)
+        poly(r, c, th, { {0.30,0.20}, {0.80,0.50}, {0.30,0.80}, {0.30,0.20} })
+    end
+    I["pause"] = function(r, c, th)
+        line(r, c, th, 0.36,0.22, 0.36,0.78); line(r, c, th, 0.64,0.22, 0.64,0.78)
+    end
+
+    function Core.CreateIcon(name, size, color, parent)
+        local key = tostring(name or "circle"):lower():gsub("[_%s]+", "-")
+        local resolved = ALIASES[key] or key
+
+        if not USE_PACK_ONLY and type(origCreateIcon) == "function" then
+            if KEEP_ORIGINAL[resolved] or (type(Core.Icons) == "table" and Core.Icons[resolved]) then
+                return origCreateIcon(resolved, size, color, parent)
+            end
+        end
+
+        local px = tonumber(size) or 14
+        local col = (typeof(color) == "Color3") and color or Color3.new(1, 1, 1)
+        local th = math.max(1.2, px * 0.11)
+
+        local root = Instance.new("Frame")
+        root.Name = "Icon_" .. resolved
+        root.Size = UDim2.fromOffset(px, px)
+        root.BackgroundTransparency = 1
+        root.BorderSizePixel = 0
+        root.ZIndex = (typeof(parent) == "Instance" and parent:IsA("GuiObject")) and (parent.ZIndex + 1) or 1
+        root.Parent = parent
+
+        local draw = I[resolved] or I["circle"]
+        draw(root, col, th)
+
+        root:GetPropertyChangedSignal("ZIndex"):Connect(function()
+            local r = vectorIcons[root]
+            if not r then return end
+            local z = root.ZIndex
+            for _, f in ipairs(r.fills) do
+                if f.Parent then f.ZIndex = z end
+            end
+        end)
+        root.Destroying:Connect(function()
+            vectorIcons[root] = nil
+        end)
+
+        return root
+    end
+
+    function Core.RecolorIcon(icon, color)
+        if typeof(icon) ~= "Instance" or typeof(color) ~= "Color3" then return end
+        local r = vectorIcons[icon]
+        if r then
+            for _, f in ipairs(r.fills) do
+                if f.Parent then f.BackgroundColor3 = color end
+            end
+            for _, st in ipairs(r.strokes) do
+                if st.Parent then st.Color = color end
+            end
+            return
+        end
+        if type(origRecolorIcon) == "function" then
+            origRecolorIcon(icon, color)
+        end
     end
 end
 
