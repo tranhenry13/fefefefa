@@ -3578,79 +3578,170 @@ function Library._AttachControls(container, window)
         })
     end
 
-    function container:CreateGameCard(cfg)
+function container:CreateGameCard(cfg)
         cfg = type(cfg) == "table" and cfg or {}
         local MarketplaceService = game:GetService("MarketplaceService")
+        local TeleportService = game:GetService("TeleportService")
+        local HttpService = game:GetService("HttpService")
+        local RunService = game:GetService("RunService")
+        local StatsService = game:GetService("Stats")
         local Players = game:GetService("Players")
+        local localPlayer = Players.LocalPlayer
 
         local isCurrentGame = (cfg.PlaceId == nil and cfg.GameId == nil)
         local placeId = tonumber(cfg.PlaceId) or (isCurrentGame and game.PlaceId or 0)
         local gameId = tonumber(cfg.GameId) or (isCurrentGame and game.GameId or 0)
         local showBanner = cfg.ShowBanner ~= false
-        local bannerH = tonumber(cfg.BannerHeight) or 116
-        local iconSize = tonumber(cfg.IconSize) or 46
+        local bannerH = tonumber(cfg.BannerHeight) or 112
+        local iconSize = tonumber(cfg.IconSize) or 60
+        local iconPad = 3
+        local iconTotal = iconSize + iconPad * 2
+        local iconOverlap = showBanner and math.floor(iconTotal * 0.56) or 0
         local showMeta = cfg.ShowMeta ~= false
+        local showPills = cfg.ShowPills ~= false
+        local showActions = cfg.ShowActions ~= false
+        local labels = type(cfg.Labels) == "table" and cfg.Labels or {}
 
-        local card, _, rec = makeCard(0, "game place server", cfg.Tooltip, false)
-        Core.Pad(card, 9, 9, 10, 10)
-        Core.New("UIListLayout", {
-            SortOrder = Enum.SortOrder.LayoutOrder,
-            Padding = UDim.new(0, 8),
+        local function getLabel(key, fallback)
+            return Core.Loc(labels[key] or fallback)
+        end
+
+        local card, _, rec = makeCard(0, "game server place jobid ping fps", cfg.Tooltip, false)
+
+        -- Vertical stack holds banner + body so AutomaticSize.Y wraps cleanly
+        local stack = Core.New("Frame", {
+            Name = "CardStack",
+            Size = UDim2.new(1, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+            BorderSizePixel = 0,
+            ZIndex = 12,
             Parent = card,
         })
+        Core.New("UIListLayout", {
+            SortOrder = Enum.SortOrder.LayoutOrder,
+            Padding = UDim.new(0, 0),
+            Parent = stack,
+        })
 
+        -- 1. Full-bleed banner with rounded top corners & flat bottom edge (no seam)
         local banner = nil
         if showBanner then
-            banner = Core.New("ImageLabel", {
+            local bannerClip = Core.New("Frame", {
+                Name = "BannerClip",
                 Size = UDim2.new(1, 0, 0, bannerH),
-                BackgroundTransparency = 0.2,
+                BackgroundTransparency = 1,
+                BorderSizePixel = 0,
+                ClipsDescendants = true,
+                LayoutOrder = 1,
+                ZIndex = 13,
+                Parent = stack,
+            })
+            banner = Core.New("ImageLabel", {
+                Size = UDim2.new(1, 0, 0, bannerH + 10),
+                BackgroundTransparency = 0.15,
                 BorderSizePixel = 0,
                 Image = "",
                 ScaleType = Enum.ScaleType.Crop,
-                LayoutOrder = 1,
                 ZIndex = 13,
-                Parent = card,
+                Parent = bannerClip,
             })
             themeCtrl:Bind(banner, "BackgroundColor3", "InputBg")
-            Core.Corner(banner, 6)
+            Core.Corner(banner, 8)
+
+            local bannerFade = Core.New("Frame", {
+                AnchorPoint = Vector2.new(0, 1),
+                Position = UDim2.fromScale(0, 1),
+                Size = UDim2.new(1, 0, 0.55, 0),
+                BackgroundTransparency = 0,
+                BorderSizePixel = 0,
+                ZIndex = 14,
+                Parent = bannerClip,
+            })
+            themeCtrl:Bind(bannerFade, "BackgroundColor3", "Card")
+            Core.New("UIGradient", {
+                Rotation = 90,
+                Transparency = NumberSequence.new({
+                    NumberSequenceKeypoint.new(0, 1),
+                    NumberSequenceKeypoint.new(1, 0.18),
+                }),
+                Parent = bannerFade,
+            })
         end
 
-        local infoRow = Core.New("Frame", {
-            Size = UDim2.new(1, 0, 0, iconSize),
+        -- 2. Overlapping rounded-square game icon (sibling of stack so UIListLayout ignores it)
+        local iconY = showBanner and (bannerH - iconOverlap) or 10
+        local iconWrap = Core.New("Frame", {
+            Name = "GameIconWrap",
+            Position = UDim2.fromOffset(12, iconY),
+            Size = UDim2.fromOffset(iconTotal, iconTotal),
+            BackgroundTransparency = 0.04,
+            BorderSizePixel = 0,
+            ZIndex = 15,
+            Parent = card,
+        })
+        themeCtrl:Bind(iconWrap, "BackgroundColor3", "Card")
+        Core.Corner(iconWrap, 14)
+        local iconStroke = Core.Stroke(iconWrap, themeCtrl.Colors.Stroke, 1.5, 0.28)
+        themeCtrl:Bind(iconStroke, "Color", "Stroke")
+
+        local iconImg = Core.New("ImageLabel", {
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromScale(0.5, 0.5),
+            Size = UDim2.fromOffset(iconSize, iconSize),
+            BackgroundTransparency = 0.1,
+            BorderSizePixel = 0,
+            Image = "",
+            ScaleType = Enum.ScaleType.Crop,
+            ZIndex = 16,
+            Parent = iconWrap,
+        })
+        themeCtrl:Bind(iconImg, "BackgroundColor3", "InputBg")
+        Core.Corner(iconImg, 11)
+
+        -- 3. Card body (header info, live pills, quick-action buttons)
+        local bodyTopPad = showBanner and 8 or 10
+        local body = Core.New("Frame", {
+            Name = "Body",
+            Size = UDim2.new(1, 0, 0, 0),
             AutomaticSize = Enum.AutomaticSize.Y,
             BackgroundTransparency = 1,
             LayoutOrder = 2,
             ZIndex = 13,
-            Parent = card,
+            Parent = stack,
         })
+        Core.Pad(body, bodyTopPad, 12, 12, 12)
         Core.New("UIListLayout", {
-            FillDirection = Enum.FillDirection.Horizontal,
-            VerticalAlignment = Enum.VerticalAlignment.Center,
             SortOrder = Enum.SortOrder.LayoutOrder,
             Padding = UDim.new(0, 10),
-            Parent = infoRow,
+            Parent = body,
         })
 
-        local iconImg = Core.New("ImageLabel", {
-            Size = UDim2.fromOffset(iconSize, iconSize),
-            BackgroundTransparency = 0.15,
-            BorderSizePixel = 0,
-            Image = "",
-            ScaleType = Enum.ScaleType.Crop,
-            LayoutOrder = 1,
-            ZIndex = 14,
-            Parent = infoRow,
-        })
-        themeCtrl:Bind(iconImg, "BackgroundColor3", "InputBg")
-        Core.Corner(iconImg, 8)
-        local iconStroke = Core.Stroke(iconImg, themeCtrl.Colors.StrokeSoft, 1, 0.35)
-        themeCtrl:Bind(iconStroke, "Color", "StrokeSoft")
+        -- 3a. Title + Server Type / PlaceId / JobId aligned beside overlapping icon
+        local infoMinH = showBanner
+            and math.max(0, (iconTotal - iconOverlap) - bodyTopPad)
+            or iconTotal
 
-        local textCol = Core.New("Frame", {
-            Size = UDim2.new(1, -(iconSize + 10), 0, 0),
+        local infoRow = Core.New("Frame", {
+            Size = UDim2.new(1, 0, 0, 0),
             AutomaticSize = Enum.AutomaticSize.Y,
             BackgroundTransparency = 1,
-            LayoutOrder = 2,
+            LayoutOrder = 1,
+            ZIndex = 13,
+            Parent = body,
+        })
+        if infoMinH > 0 then
+            Core.New("UISizeConstraint", {
+                MinSize = Vector2.new(0, infoMinH),
+                Parent = infoRow,
+            })
+        end
+
+        local textCol = Core.New("Frame", {
+            Position = UDim2.fromOffset(iconTotal + 10, 0),
+            Size = UDim2.new(1, -(iconTotal + 10), 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
             ZIndex = 13,
             Parent = infoRow,
         })
@@ -3671,16 +3762,16 @@ function Library._AttachControls(container, window)
             ZIndex = 14,
             Parent = textCol,
         })
-        Core.ApplyFont(titleLbl, "Bold", 13, themeCtrl.Colors.Text)
+        Core.ApplyFont(titleLbl, "Bold", 14, themeCtrl.Colors.Text)
         themeCtrl:Bind(titleLbl, "TextColor3", "Text")
 
         local subLbl = Core.New("TextLabel", {
-            Size = UDim2.new(1, 0, 0, 0),
-            AutomaticSize = Enum.AutomaticSize.Y,
+            Size = UDim2.new(1, 0, 0, 14),
             BackgroundTransparency = 1,
-            TextWrapped = true,
             Text = "",
             TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            Visible = showMeta,
             LayoutOrder = 2,
             ZIndex = 14,
             Parent = textCol,
@@ -3688,37 +3779,428 @@ function Library._AttachControls(container, window)
         Core.ApplyFont(subLbl, "Regular", 11, themeCtrl.Colors.SubText)
         themeCtrl:Bind(subLbl, "TextColor3", "SubText")
 
-        local metaLbl = Core.New("TextLabel", {
-            Size = UDim2.new(1, 0, 0, 0),
-            AutomaticSize = Enum.AutomaticSize.Y,
+        local jobLbl = Core.New("TextLabel", {
+            Size = UDim2.new(1, 0, 0, 13),
             BackgroundTransparency = 1,
-            TextWrapped = true,
             Text = "",
             TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
             Visible = showMeta,
             LayoutOrder = 3,
             ZIndex = 14,
             Parent = textCol,
         })
-        Core.ApplyFont(metaLbl, "Regular", 10, themeCtrl.Colors.Muted)
-        themeCtrl:Bind(metaLbl, "TextColor3", "Muted")
+        Core.ApplyFont(jobLbl, "Regular", 10, themeCtrl.Colors.Muted)
+        themeCtrl:Bind(jobLbl, "TextColor3", "Muted")
+
+        -- 3b. Live status pills row (Players | Ping | FPS + Uptime)
+        local playersLbl, pingLbl, pingDot, fpsLbl, fpsDot
+        local COLOR_GOOD = Color3.fromRGB(52, 211, 153)
+        local COLOR_WARN = Color3.fromRGB(251, 191, 36)
+        local COLOR_BAD  = Color3.fromRGB(248, 113, 113)
+
+        local function makePill(parent, dotColor, initialText, order)
+            local pill = Core.New("Frame", {
+                Size = UDim2.new(1 / 3, -4, 0, 28),
+                BackgroundTransparency = 0.08,
+                BorderSizePixel = 0,
+                LayoutOrder = order,
+                ZIndex = 13,
+                Parent = parent,
+            })
+            themeCtrl:Bind(pill, "BackgroundColor3", "Elevated")
+            Core.Corner(pill, 9)
+            local ps = Core.Stroke(pill, themeCtrl.Colors.StrokeSoft, 1, 0.42)
+            themeCtrl:Bind(ps, "Color", "StrokeSoft")
+            Core.Pad(pill, 0, 0, 9, 7)
+
+            local dot = Core.New("Frame", {
+                AnchorPoint = Vector2.new(0, 0.5),
+                Position = UDim2.fromScale(0, 0.5),
+                Size = UDim2.fromOffset(7, 7),
+                BackgroundColor3 = dotColor,
+                BorderSizePixel = 0,
+                ZIndex = 14,
+                Parent = pill,
+            })
+            Core.Corner(dot, 4)
+
+            local lbl = Core.New("TextLabel", {
+                Position = UDim2.fromOffset(13, 0),
+                Size = UDim2.new(1, -13, 1, 0),
+                BackgroundTransparency = 1,
+                Text = initialText,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                TextTruncate = Enum.TextTruncate.AtEnd,
+                ZIndex = 14,
+                Parent = pill,
+            })
+            Core.ApplyFont(lbl, "Bold", 10, themeCtrl.Colors.Text)
+            themeCtrl:Bind(lbl, "TextColor3", "Text")
+            return lbl, dot
+        end
+
+        if showPills then
+            local pillsRow = Core.New("Frame", {
+                Size = UDim2.new(1, 0, 0, 28),
+                BackgroundTransparency = 1,
+                LayoutOrder = 2,
+                ZIndex = 13,
+                Parent = body,
+            })
+            Core.New("UIListLayout", {
+                FillDirection = Enum.FillDirection.Horizontal,
+                VerticalAlignment = Enum.VerticalAlignment.Center,
+                SortOrder = Enum.SortOrder.LayoutOrder,
+                Padding = UDim.new(0, 6),
+                Parent = pillsRow,
+            })
+            playersLbl = makePill(pillsRow, COLOR_GOOD, "0/0 " .. getLabel("Players", "Players"), 1)
+            pingLbl, pingDot = makePill(pillsRow, COLOR_GOOD, getLabel("Ping", "Ping") .. ": --ms", 2)
+            fpsLbl, fpsDot = makePill(pillsRow, themeCtrl.Colors.Muted, getLabel("FPS", "FPS") .. ": -- | 00:00", 3)
+        end
+
+        -- Helper functions for built-in server actions
+        local hopping = false
+
+        local function safeHttpGet(url)
+            local ok, res = pcall(function()
+                return game:HttpGet(url)
+            end)
+            if ok and type(res) == "string" and res ~= "" then
+                return res
+            end
+            return nil
+        end
+
+        local function fetchServers(sortOrder)
+            local url = ("https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=%s&excludeFullGames=true&limit=100")
+                :format(placeId, sortOrder or "Desc")
+            local raw = safeHttpGet(url)
+            if not raw then return nil end
+            local ok, decoded = pcall(function()
+                return HttpService:JSONDecode(raw)
+            end)
+            if ok and type(decoded) == "table" and type(decoded.data) == "table" then
+                return decoded.data
+            end
+            return nil
+        end
+
+        local function teleportInstance(targetPlaceId, serverId)
+            local ok, err = pcall(function()
+                if serverId and serverId ~= "" then
+                    TeleportService:TeleportToPlaceInstance(targetPlaceId, serverId, localPlayer)
+                else
+                    TeleportService:Teleport(targetPlaceId, localPlayer)
+                end
+            end)
+            if not ok then
+                notifyFallback(window, {
+                    Title = "Teleport Failed",
+                    Message = tostring(err),
+                    Type = "warning",
+                    Duration = 3,
+                })
+            end
+        end
+
+        local function handleRejoin()
+            if type(cfg.OnRejoin) == "function" then
+                safeInvoke(cfg.OnRejoin, placeId, game.JobId)
+                return
+            end
+            if placeId <= 0 then
+                notifyFallback(window, { Title = "Rejoin", Message = "Unpublished place.", Type = "warning", Duration = 2.5 })
+                return
+            end
+            notifyFallback(window, { Title = getLabel("Rejoin", "Rejoin"), Message = "Rejoining server...", Type = "info", Duration = 2.5 })
+            if isCurrentGame and game.JobId ~= "" then
+                teleportInstance(placeId, game.JobId)
+            else
+                teleportInstance(placeId, nil)
+            end
+        end
+
+        local function handleLobby()
+            if type(cfg.OnLobby) == "function" then
+                safeInvoke(cfg.OnLobby, placeId, gameId)
+                return
+            end
+            local lobbyId = tonumber(cfg.LobbyPlaceId)
+            if not lobbyId and gameId > 0 then
+                local raw = safeHttpGet(("https://games.roblox.com/v1/games?universeIds=%d"):format(gameId))
+                if raw then
+                    local ok, decoded = pcall(function() return HttpService:JSONDecode(raw) end)
+                    local entry = ok and type(decoded) == "table" and type(decoded.data) == "table" and decoded.data[1]
+                    if entry and tonumber(entry.rootPlaceId) then
+                        lobbyId = tonumber(entry.rootPlaceId)
+                    end
+                end
+            end
+            if lobbyId and lobbyId > 0 then
+                if lobbyId == game.PlaceId then
+                    notifyFallback(window, { Title = getLabel("Lobby", "Lobby"), Message = "Already in the lobby place.", Type = "info", Duration = 2.5 })
+                    return
+                end
+                notifyFallback(window, { Title = getLabel("Lobby", "Lobby"), Message = "Teleporting to lobby...", Type = "info", Duration = 2.5 })
+                teleportInstance(lobbyId, nil)
+            else
+                notifyFallback(window, {
+                    Title = getLabel("Lobby", "Lobby"),
+                    Message = "Set LobbyPlaceId or OnLobby callback.",
+                    Type = "warning",
+                    Duration = 3,
+                })
+            end
+        end
+
+        local function handleHop(lowPop)
+            if lowPop and type(cfg.OnLowServer) == "function" then
+                safeInvoke(cfg.OnLowServer, placeId)
+                return
+            elseif (not lowPop) and type(cfg.OnHop) == "function" then
+                safeInvoke(cfg.OnHop, placeId)
+                return
+            end
+            if hopping then return end
+            if placeId <= 0 then
+                notifyFallback(window, { Title = "Server Hop", Message = "Unpublished place.", Type = "warning", Duration = 2.5 })
+                return
+            end
+            hopping = true
+            local title = lowPop and getLabel("LowServer", "Low SV") or getLabel("Hop", "Hop SV")
+            notifyFallback(window, { Title = title, Message = "Searching public servers...", Type = "info", Duration = 2.5 })
+
+            task.spawn(function()
+                local list = fetchServers(lowPop and "Asc" or "Desc")
+                hopping = false
+                if not list then
+                    notifyFallback(window, {
+                        Title = title,
+                        Message = "Could not query servers (HttpGet unavailable or rate-limited).",
+                        Type = "warning",
+                        Duration = 3,
+                    })
+                    return
+                end
+                local candidates = {}
+                for _, srv in ipairs(list) do
+                    local id = srv.id
+                    local playing = tonumber(srv.playing) or 0
+                    local maxP = tonumber(srv.maxPlayers) or 0
+                    if id and id ~= game.JobId and playing > 0 and maxP > playing then
+                        table.insert(candidates, srv)
+                    end
+                end
+                if #candidates == 0 then
+                    notifyFallback(window, { Title = title, Message = "No other open servers found.", Type = "warning", Duration = 3 })
+                    return
+                end
+                local chosen
+                if lowPop then
+                    table.sort(candidates, function(a, b) return (a.playing or 0) < (b.playing or 0) end)
+                    chosen = candidates[1]
+                else
+                    chosen = candidates[math.random(1, #candidates)]
+                end
+                teleportInstance(placeId, chosen.id)
+            end)
+        end
+
+        local function handleCopyJobId()
+            if type(cfg.OnCopyJobId) == "function" then
+                safeInvoke(cfg.OnCopyJobId, game.JobId)
+                return
+            end
+            local jid = game.JobId
+            if jid == "" then
+                notifyFallback(window, { Title = "JobId", Message = "Unavailable in local Studio session.", Type = "warning", Duration = 2.5 })
+                return
+            end
+            local ok = Core.SafeCopy(jid)
+            notifyFallback(window, {
+                Title = ok and "JobId Copied" or "Clipboard N/A",
+                Message = ok and jid or "setclipboard unavailable.",
+                Type = ok and "success" or "warning",
+                Duration = 2.5,
+            })
+        end
+
+        -- 3c. Quick-action icon tiles row (5 tiles matching screenshot)
+        local actionIcons = {}
+        local defaultActions = {
+            { Name = getLabel("Rejoin", "Rejoin"),       Icon = "refresh-cw", Callback = handleRejoin },
+            { Name = getLabel("Lobby", "Lobby"),         Icon = "home",       Callback = handleLobby },
+            { Name = getLabel("Hop", "Hop SV"),          Icon = "shuffle",    Callback = function() handleHop(false) end },
+            { Name = getLabel("LowServer", "Low SV"),    Icon = "users",      Callback = function() handleHop(true) end },
+            { Name = getLabel("JobId", "Job ID"),        Icon = "copy",       Callback = handleCopyJobId },
+        }
+        local actions = (type(cfg.Actions) == "table") and cfg.Actions or defaultActions
 
         local alive = true
-        local reqGen = 0
         local conns = {}
 
-        local function updateMeta(leaving)
-            if not showMeta or not alive or not metaLbl.Parent then return end
-            local parts = {}
+        if showActions and #actions > 0 then
+            local gap = 6
+            local n = #actions
+            local offsetLoss = math.floor(((n - 1) * gap) / n + 0.5)
+
+            local actionsRow = Core.New("Frame", {
+                Size = UDim2.new(1, 0, 0, 56),
+                BackgroundTransparency = 1,
+                LayoutOrder = 3,
+                ZIndex = 13,
+                Parent = body,
+            })
+            Core.New("UIListLayout", {
+                FillDirection = Enum.FillDirection.Horizontal,
+                VerticalAlignment = Enum.VerticalAlignment.Center,
+                SortOrder = Enum.SortOrder.LayoutOrder,
+                Padding = UDim.new(0, gap),
+                Parent = actionsRow,
+            })
+
+            for idx, act in ipairs(actions) do
+                local btn = Core.New("TextButton", {
+                    Size = UDim2.new(1 / n, -offsetLoss, 1, 0),
+                    BackgroundTransparency = 0.08,
+                    BorderSizePixel = 0,
+                    Text = "",
+                    AutoButtonColor = false,
+                    ClipsDescendants = true,
+                    LayoutOrder = idx,
+                    ZIndex = 13,
+                    Parent = actionsRow,
+                })
+                themeCtrl:Bind(btn, "BackgroundColor3", "Elevated")
+                Core.Corner(btn, 9)
+                local bs = Core.Stroke(btn, themeCtrl.Colors.StrokeSoft, 1, 0.42)
+                themeCtrl:Bind(bs, "Color", "StrokeSoft")
+
+                local inner = Core.New("Frame", {
+                    Size = UDim2.fromScale(1, 1),
+                    BackgroundTransparency = 1,
+                    ZIndex = 14,
+                    Parent = btn,
+                })
+                Core.New("UIListLayout", {
+                    HorizontalAlignment = Enum.HorizontalAlignment.Center,
+                    VerticalAlignment = Enum.VerticalAlignment.Center,
+                    SortOrder = Enum.SortOrder.LayoutOrder,
+                    Padding = UDim.new(0, 5),
+                    Parent = inner,
+                })
+
+                local ic = Core.CreateIcon(act.Icon or "circle", 16, themeCtrl.Colors.Text, inner)
+                ic.LayoutOrder = 1
+                ic.ZIndex = 15
+                table.insert(actionIcons, ic)
+
+                local lbl = Core.New("TextLabel", {
+                    Size = UDim2.new(1, -6, 0, 14),
+                    BackgroundTransparency = 1,
+                    Text = Core.Loc(tostring(act.Name or "")),
+                    TextXAlignment = Enum.TextXAlignment.Center,
+                    TextTruncate = Enum.TextTruncate.AtEnd,
+                    LayoutOrder = 2,
+                    ZIndex = 15,
+                    Parent = inner,
+                })
+                Core.ApplyFont(lbl, "Medium", 10, themeCtrl.Colors.SubText)
+                themeCtrl:Bind(lbl, "TextColor3", "SubText")
+
+                local isHovered = false
+                table.insert(conns, btn.MouseEnter:Connect(function()
+                    isHovered = true
+                    Core.Tween(btn, "Fast", { BackgroundColor3 = themeCtrl.Colors.CardHover })
+                end))
+                table.insert(conns, btn.MouseLeave:Connect(function()
+                    isHovered = false
+                    Core.Tween(btn, "Fast", { BackgroundColor3 = themeCtrl.Colors.Elevated })
+                end))
+                table.insert(conns, btn.InputBegan:Connect(function(inp)
+                    if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                        local c = themeCtrl.Colors
+                        Core.Ripple(btn, c.Text, inp.Position, isHovered and c.CardHover or c.Elevated)
+                    end
+                end))
+                table.insert(conns, btn.MouseButton1Click:Connect(function()
+                    safeInvoke(act.Callback)
+                end))
+            end
+        end
+
+        -- Keep action icons and neutral FPS dot synced with theme changes
+        themeCtrl:OnChange(function(_, c)
+            if not alive then return end
+            for _, ic in ipairs(actionIcons) do
+                if ic and ic.Parent then Core.RecolorIcon(ic, c.Text) end
+            end
+            if fpsDot and fpsDot.Parent then
+                fpsDot.BackgroundColor3 = c.Muted
+            end
+        end)
+
+        -- Metadata & live stats updaters
+        local reqGen = 0
+        local startClock = os.clock()
+        local frameCount = 0
+        local elapsed = 0
+
+        local function getServerType()
+            if not isCurrentGame then return "Remote Experience" end
+            if game.PrivateServerId ~= "" then
+                return (game.PrivateServerOwnerId ~= 0) and "Private Server" or "Reserved Server"
+            end
+            if RunService:IsStudio() and game.JobId == "" then
+                return "Studio Server"
+            end
+            return "Public Server"
+        end
+
+        local function readPingMs()
+            local ok, val = pcall(function()
+                return StatsService.Network.ServerStatsItem["Data Ping"]:GetValue()
+            end)
+            if ok and type(val) == "number" then
+                return math.max(0, math.floor(val + 0.5))
+            end
+            if localPlayer then
+                local ok2, netPing = pcall(function() return localPlayer:GetNetworkPing() end)
+                if ok2 and type(netPing) == "number" then
+                    return math.max(0, math.floor(netPing * 1000 + 0.5))
+                end
+            end
+            return 0
+        end
+
+        local function updatePlayers(leaving)
+            if not playersLbl or not alive or not playersLbl.Parent then return end
+            local count = math.max(0, #Players:GetPlayers() - (leaving and 1 or 0))
+            playersLbl.Text = ("%d/%d %s"):format(count, Players.MaxPlayers, getLabel("Players", "Players"))
+        end
+
+        local function updatePing(ms)
+            if not pingLbl or not alive or not pingLbl.Parent then return end
+            pingLbl.Text = ("%s: %dms"):format(getLabel("Ping", "Ping"), ms)
+            if pingDot and pingDot.Parent then
+                pingDot.BackgroundColor3 = (ms < 100 and COLOR_GOOD) or (ms < 200 and COLOR_WARN) or COLOR_BAD
+            end
+        end
+
+        local function updateMetaText()
+            if not showMeta or not alive then return end
+            local sType = getServerType()
             if placeId > 0 then
-                table.insert(parts, "Place ID: " .. tostring(placeId))
+                subLbl.Text = ("%s  •  PlaceId: %d"):format(sType, placeId)
+            else
+                subLbl.Text = sType
             end
-            if isCurrentGame then
-                local count = math.max(0, #Players:GetPlayers() - (leaving and 1 or 0))
-                table.insert(parts, ("%d/%d players"):format(count, Players.MaxPlayers))
-            end
-            metaLbl.Text = table.concat(parts, "  •  ")
-            metaLbl.Visible = #parts > 0
+            local jid = isCurrentGame and ((game.JobId ~= "") and game.JobId or "Local / Studio") or "N/A"
+            jobLbl.Text = "JobId: " .. jid
+            subLbl.Visible = true
+            jobLbl.Visible = isCurrentGame or (cfg.ShowJobId == true)
         end
 
         local function loadGameInfo()
@@ -3735,16 +4217,16 @@ function Library._AttachControls(container, window)
                     or ""
             end
 
+            updateMetaText()
+            updatePlayers(false)
+            if showPills then updatePing(readPingMs()) end
+
             if placeId <= 0 then
                 titleLbl.Text = Core.Loc(cfg.Title or "Unpublished Place")
-                subLbl.Text = Core.Loc("Publish to Roblox to load game icon & banner.")
-                updateMeta(false)
                 return
             end
 
             titleLbl.Text = Core.Loc(cfg.Title or "Loading game...")
-            subLbl.Text = Core.Loc("Fetching experience details...")
-            updateMeta(false)
 
             task.spawn(function()
                 local ok, info = pcall(function()
@@ -3754,12 +4236,9 @@ function Library._AttachControls(container, window)
 
                 if ok and type(info) == "table" then
                     local gName = cfg.Title or tostring(info.Name or "Unknown Game")
-                    local creator = (type(info.Creator) == "table" and info.Creator.Name) or "Unknown"
                     titleLbl.Text = gName
-                    subLbl.Text = "by " .. tostring(creator)
-                    rec.searchText = (gName .. " " .. tostring(creator) .. " " .. tostring(placeId)):lower()
+                    rec.searchText = (gName .. " " .. tostring(placeId) .. " " .. tostring(game.JobId)):lower()
 
-                    -- Fallback icon when only PlaceId was provided (no GameId)
                     if gameId <= 0 then
                         local iconAssetId = tonumber(info.IconImageAssetId)
                         if iconAssetId and iconAssetId > 0 then
@@ -3768,22 +4247,40 @@ function Library._AttachControls(container, window)
                     end
                 else
                     titleLbl.Text = Core.Loc(cfg.Title or ("Place " .. tostring(placeId)))
-                    subLbl.Text = Core.Loc("Could not load details.")
                 end
-                updateMeta(false)
             end)
         end
 
-        if showMeta then
-            table.insert(conns, Players.PlayerAdded:Connect(function()
-                if isCurrentGame then updateMeta(false) end
-            end))
-            table.insert(conns, Players.PlayerRemoving:Connect(function()
-                if isCurrentGame then updateMeta(true) end
+        if showPills then
+            table.insert(conns, Players.PlayerAdded:Connect(function() updatePlayers(false) end))
+            table.insert(conns, Players.PlayerRemoving:Connect(function() updatePlayers(true) end))
+            table.insert(conns, RunService.RenderStepped:Connect(function(dt)
+                if not alive then return end
+                frameCount += 1
+                elapsed += dt
+                if elapsed >= 0.5 then
+                    local fps = math.floor(frameCount / elapsed + 0.5)
+                    frameCount = 0
+                    elapsed = 0
+
+                    local up = math.max(0, math.floor(os.clock() - startClock))
+                    local h = math.floor(up / 3600)
+                    local m = math.floor((up % 3600) / 60)
+                    local s = up % 60
+                    local upStr = (h > 0)
+                        and ("%d:%02d:%02d"):format(h, m, s)
+                        or ("%02d:%02d"):format(m, s)
+
+                    if fpsLbl and fpsLbl.Parent then
+                        fpsLbl.Text = ("%s: %d | %s"):format(getLabel("FPS", "FPS"), fps, upStr)
+                    end
+                    updatePing(readPingMs())
+                end
             end))
         end
 
         local function cleanup()
+            if not alive then return end
             alive = false
             for _, c in ipairs(conns) do
                 pcall(function() c:Disconnect() end)
