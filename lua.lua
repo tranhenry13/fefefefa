@@ -3507,6 +3507,305 @@ function Library._AttachControls(container, window)
     end
 
     -- ========================================================================
+    -- Image & Current Game Card (rbxthumb:// + MarketplaceService)
+    -- ========================================================================
+
+    function container:CreateImage(cfg)
+        cfg = type(cfg) == "table" and cfg or { Image = tostring(cfg or "") }
+        local imgUrl = tostring(cfg.Image or "")
+        local imgH = tonumber(cfg.Height) or 140
+        local caption = (cfg.Caption and cfg.Caption ~= "") and tostring(cfg.Caption) or nil
+
+        local card, _, rec = makeCard(0, caption or "Image", cfg.Tooltip, false)
+        Core.Pad(card, 8, 8, 9, 9)
+        Core.New("UIListLayout", {
+            SortOrder = Enum.SortOrder.LayoutOrder,
+            Padding = UDim.new(0, 6),
+            Parent = card,
+        })
+
+        local img = Core.New("ImageLabel", {
+            Size = UDim2.new(1, 0, 0, imgH),
+            BackgroundTransparency = 0.2,
+            BorderSizePixel = 0,
+            Image = imgUrl,
+            ScaleType = cfg.ScaleType or Enum.ScaleType.Crop,
+            LayoutOrder = 1,
+            ZIndex = 13,
+            Parent = card,
+        })
+        themeCtrl:Bind(img, "BackgroundColor3", "InputBg")
+        Core.Corner(img, tonumber(cfg.CornerRadius) or 6)
+
+        local capLbl = Core.New("TextLabel", {
+            Size = UDim2.new(1, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+            TextWrapped = true,
+            Text = caption and Core.Loc(caption) or "",
+            TextXAlignment = Enum.TextXAlignment.Left,
+            Visible = caption ~= nil,
+            LayoutOrder = 2,
+            ZIndex = 13,
+            Parent = card,
+        })
+        Core.ApplyFont(capLbl, "Regular", 11, themeCtrl.Colors.SubText)
+        themeCtrl:Bind(capLbl, "TextColor3", "SubText")
+
+        local h = makeBase(card, rec)
+        h.SetImage = function(url) img.Image = tostring(url or "") end
+        h.GetImage = function() return img.Image end
+        h.SetCaption = function(t)
+            local txt = (t and t ~= "") and tostring(t) or nil
+            capLbl.Visible = txt ~= nil
+            capLbl.Text = txt and Core.Loc(txt) or ""
+            rec.searchText = tostring(txt or "Image"):lower()
+        end
+        h.SetHeight = function(px)
+            img.Size = UDim2.new(1, 0, 0, tonumber(px) or imgH)
+        end
+        return h
+    end
+    function container:AddImage(image, height, opts)
+        opts = type(opts) == "table" and opts or {}
+        return self:CreateImage({
+            Image = image,
+            Height = height,
+            Caption = opts.Caption,
+            ScaleType = opts.ScaleType,
+            CornerRadius = opts.CornerRadius,
+            Tooltip = opts.Tooltip,
+        })
+    end
+
+    function container:CreateGameCard(cfg)
+        cfg = type(cfg) == "table" and cfg or {}
+        local MarketplaceService = game:GetService("MarketplaceService")
+        local Players = game:GetService("Players")
+
+        local isCurrentGame = (cfg.PlaceId == nil and cfg.GameId == nil)
+        local placeId = tonumber(cfg.PlaceId) or (isCurrentGame and game.PlaceId or 0)
+        local gameId = tonumber(cfg.GameId) or (isCurrentGame and game.GameId or 0)
+        local showBanner = cfg.ShowBanner ~= false
+        local bannerH = tonumber(cfg.BannerHeight) or 116
+        local iconSize = tonumber(cfg.IconSize) or 46
+        local showMeta = cfg.ShowMeta ~= false
+
+        local card, _, rec = makeCard(0, "game place server", cfg.Tooltip, false)
+        Core.Pad(card, 9, 9, 10, 10)
+        Core.New("UIListLayout", {
+            SortOrder = Enum.SortOrder.LayoutOrder,
+            Padding = UDim.new(0, 8),
+            Parent = card,
+        })
+
+        local banner = nil
+        if showBanner then
+            banner = Core.New("ImageLabel", {
+                Size = UDim2.new(1, 0, 0, bannerH),
+                BackgroundTransparency = 0.2,
+                BorderSizePixel = 0,
+                Image = "",
+                ScaleType = Enum.ScaleType.Crop,
+                LayoutOrder = 1,
+                ZIndex = 13,
+                Parent = card,
+            })
+            themeCtrl:Bind(banner, "BackgroundColor3", "InputBg")
+            Core.Corner(banner, 6)
+        end
+
+        local infoRow = Core.New("Frame", {
+            Size = UDim2.new(1, 0, 0, iconSize),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+            LayoutOrder = 2,
+            ZIndex = 13,
+            Parent = card,
+        })
+        Core.New("UIListLayout", {
+            FillDirection = Enum.FillDirection.Horizontal,
+            VerticalAlignment = Enum.VerticalAlignment.Center,
+            SortOrder = Enum.SortOrder.LayoutOrder,
+            Padding = UDim.new(0, 10),
+            Parent = infoRow,
+        })
+
+        local iconImg = Core.New("ImageLabel", {
+            Size = UDim2.fromOffset(iconSize, iconSize),
+            BackgroundTransparency = 0.15,
+            BorderSizePixel = 0,
+            Image = "",
+            ScaleType = Enum.ScaleType.Crop,
+            LayoutOrder = 1,
+            ZIndex = 14,
+            Parent = infoRow,
+        })
+        themeCtrl:Bind(iconImg, "BackgroundColor3", "InputBg")
+        Core.Corner(iconImg, 8)
+        local iconStroke = Core.Stroke(iconImg, themeCtrl.Colors.StrokeSoft, 1, 0.35)
+        themeCtrl:Bind(iconStroke, "Color", "StrokeSoft")
+
+        local textCol = Core.New("Frame", {
+            Size = UDim2.new(1, -(iconSize + 10), 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+            LayoutOrder = 2,
+            ZIndex = 13,
+            Parent = infoRow,
+        })
+        Core.New("UIListLayout", {
+            SortOrder = Enum.SortOrder.LayoutOrder,
+            Padding = UDim.new(0, 2),
+            Parent = textCol,
+        })
+
+        local titleLbl = Core.New("TextLabel", {
+            Size = UDim2.new(1, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+            TextWrapped = true,
+            Text = "",
+            TextXAlignment = Enum.TextXAlignment.Left,
+            LayoutOrder = 1,
+            ZIndex = 14,
+            Parent = textCol,
+        })
+        Core.ApplyFont(titleLbl, "Bold", 13, themeCtrl.Colors.Text)
+        themeCtrl:Bind(titleLbl, "TextColor3", "Text")
+
+        local subLbl = Core.New("TextLabel", {
+            Size = UDim2.new(1, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+            TextWrapped = true,
+            Text = "",
+            TextXAlignment = Enum.TextXAlignment.Left,
+            LayoutOrder = 2,
+            ZIndex = 14,
+            Parent = textCol,
+        })
+        Core.ApplyFont(subLbl, "Regular", 11, themeCtrl.Colors.SubText)
+        themeCtrl:Bind(subLbl, "TextColor3", "SubText")
+
+        local metaLbl = Core.New("TextLabel", {
+            Size = UDim2.new(1, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+            TextWrapped = true,
+            Text = "",
+            TextXAlignment = Enum.TextXAlignment.Left,
+            Visible = showMeta,
+            LayoutOrder = 3,
+            ZIndex = 14,
+            Parent = textCol,
+        })
+        Core.ApplyFont(metaLbl, "Regular", 10, themeCtrl.Colors.Muted)
+        themeCtrl:Bind(metaLbl, "TextColor3", "Muted")
+
+        local alive = true
+        local reqGen = 0
+        local conns = {}
+
+        local function updateMeta(leaving)
+            if not showMeta or not alive or not metaLbl.Parent then return end
+            local parts = {}
+            if placeId > 0 then
+                table.insert(parts, "Place ID: " .. tostring(placeId))
+            end
+            if isCurrentGame then
+                local count = math.max(0, #Players:GetPlayers() - (leaving and 1 or 0))
+                table.insert(parts, ("%d/%d players"):format(count, Players.MaxPlayers))
+            end
+            metaLbl.Text = table.concat(parts, "  •  ")
+            metaLbl.Visible = #parts > 0
+        end
+
+        local function loadGameInfo()
+            reqGen += 1
+            local myGen = reqGen
+
+            iconImg.Image = (gameId > 0)
+                and ("rbxthumb://type=GameIcon&id=%d&w=150&h=150"):format(gameId)
+                or ""
+
+            if banner then
+                banner.Image = (placeId > 0)
+                    and ("rbxthumb://type=GameThumbnail&id=%d&w=768&h=432"):format(placeId)
+                    or ""
+            end
+
+            if placeId <= 0 then
+                titleLbl.Text = Core.Loc(cfg.Title or "Unpublished Place")
+                subLbl.Text = Core.Loc("Publish to Roblox to load game icon & banner.")
+                updateMeta(false)
+                return
+            end
+
+            titleLbl.Text = Core.Loc(cfg.Title or "Loading game...")
+            subLbl.Text = Core.Loc("Fetching experience details...")
+            updateMeta(false)
+
+            task.spawn(function()
+                local ok, info = pcall(function()
+                    return MarketplaceService:GetProductInfo(placeId)
+                end)
+                if not alive or myGen ~= reqGen or not card.Parent then return end
+
+                if ok and type(info) == "table" then
+                    local gName = cfg.Title or tostring(info.Name or "Unknown Game")
+                    local creator = (type(info.Creator) == "table" and info.Creator.Name) or "Unknown"
+                    titleLbl.Text = gName
+                    subLbl.Text = "by " .. tostring(creator)
+                    rec.searchText = (gName .. " " .. tostring(creator) .. " " .. tostring(placeId)):lower()
+
+                    -- Fallback icon when only PlaceId was provided (no GameId)
+                    if gameId <= 0 then
+                        local iconAssetId = tonumber(info.IconImageAssetId)
+                        if iconAssetId and iconAssetId > 0 then
+                            iconImg.Image = "rbxassetid://" .. tostring(iconAssetId)
+                        end
+                    end
+                else
+                    titleLbl.Text = Core.Loc(cfg.Title or ("Place " .. tostring(placeId)))
+                    subLbl.Text = Core.Loc("Could not load details.")
+                end
+                updateMeta(false)
+            end)
+        end
+
+        if showMeta then
+            table.insert(conns, Players.PlayerAdded:Connect(function()
+                if isCurrentGame then updateMeta(false) end
+            end))
+            table.insert(conns, Players.PlayerRemoving:Connect(function()
+                if isCurrentGame then updateMeta(true) end
+            end))
+        end
+
+        local function cleanup()
+            alive = false
+            for _, c in ipairs(conns) do
+                pcall(function() c:Disconnect() end)
+            end
+            table.clear(conns)
+        end
+        table.insert(conns, card.Destroying:Connect(cleanup))
+
+        loadGameInfo()
+
+        local h = makeBase(card, rec, cleanup)
+        h.Refresh = loadGameInfo
+        h.SetGame = function(newPlaceId, newGameId)
+            isCurrentGame = (newPlaceId == nil and newGameId == nil)
+            placeId = tonumber(newPlaceId) or (isCurrentGame and game.PlaceId or 0)
+            gameId = tonumber(newGameId) or (isCurrentGame and game.GameId or 0)
+            loadGameInfo()
+        end
+        return h
+    end
+    function container:AddGameCard(cfg) return self:CreateGameCard(cfg) end
+    -- ========================================================================
     -- Button (Variants, Icon, Description, DoubleClick Guard, .Fire())
     -- ========================================================================
 
