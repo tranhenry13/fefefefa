@@ -3116,7 +3116,7 @@ function Library._AttachControls(container, window)
         return handle
     end
 
-    local function makeCard(height, searchText, tooltip, isButton)
+    local function makeCard(height, searchText, tooltip, isButton, bgToken)
         local className = isButton and "TextButton" or "Frame"
         local card = Core.New(className, {
             Size = UDim2.new(1, 0, 0, height),
@@ -3132,7 +3132,7 @@ function Library._AttachControls(container, window)
             card.AutoButtonColor = false
             card.ClipsDescendants = true
         end
-        themeCtrl:Bind(card, "BackgroundColor3", "Card")
+        themeCtrl:Bind(card, "BackgroundColor3", bgToken or "Card")
         Core.Corner(card, 8)
         local st = Core.Stroke(card, themeCtrl.Colors.StrokeSoft, 1, 0.45)
         themeCtrl:Bind(st, "Color", "StrokeSoft")
@@ -3229,6 +3229,7 @@ function Library._AttachControls(container, window)
 
     function container:CreateTag(cfg)
         cfg = type(cfg) == "table" and cfg or { Text = tostring(cfg or "Tag") }
+        local hasCustomColor = typeof(cfg.Color) == "Color3"
         local row = Core.New("Frame", {
             Size = UDim2.new(1, 0, 0, 22),
             BackgroundTransparency = 1,
@@ -3239,7 +3240,7 @@ function Library._AttachControls(container, window)
         local pill = Core.New("Frame", {
             AutomaticSize = Enum.AutomaticSize.X,
             Size = UDim2.fromOffset(0, 22),
-            BackgroundColor3 = cfg.Color or themeCtrl.Colors.Accent,
+            BackgroundColor3 = hasCustomColor and cfg.Color or themeCtrl.Colors.Accent,
             BackgroundTransparency = 0.14,
             BorderSizePixel = 0,
             ZIndex = 13,
@@ -3255,11 +3256,26 @@ function Library._AttachControls(container, window)
             ZIndex = 14,
             Parent = pill,
         })
-        Core.ApplyFont(lbl, "Bold", 11, Color3.new(1, 1, 1))
+        if hasCustomColor then
+            local lum = 0.299 * cfg.Color.R + 0.587 * cfg.Color.G + 0.114 * cfg.Color.B
+            Core.ApplyFont(lbl, "Bold", 11, lum > 0.6 and Color3.fromRGB(16, 15, 15) or Color3.new(1, 1, 1))
+        else
+            themeCtrl:Bind(pill, "BackgroundColor3", "Accent")
+            Core.ApplyFont(lbl, "Bold", 11, themeCtrl.Colors.AccentText)
+            themeCtrl:Bind(lbl, "TextColor3", "AccentText")
+        end
         local rec = track(row, cfg.Text or "")
         local h = makeBase(row, rec)
         h.SetText = function(t) lbl.Text = Core.Loc(t); rec.searchText = tostring(t or ""):lower() end
-        h.SetColor = function(c) Core.Tween(pill, "Fast", { BackgroundColor3 = c }) end
+        h.SetColor = function(c)
+            if type(themeCtrl.Unbind) == "function" then
+                themeCtrl:Unbind(pill, "BackgroundColor3")
+                themeCtrl:Unbind(lbl, "TextColor3")
+            end
+            Core.Tween(pill, "Fast", { BackgroundColor3 = c })
+            local lum = 0.299 * c.R + 0.587 * c.G + 0.114 * c.B
+            lbl.TextColor3 = lum > 0.6 and Color3.fromRGB(16, 15, 15) or Color3.new(1, 1, 1)
+        end
         return h
     end
     function container:AddTag(text, color) return self:CreateTag({ Text = text, Color = color }) end
@@ -3420,7 +3436,7 @@ function Library._AttachControls(container, window)
         themeCtrl:Bind(codeLbl, "TextColor3", "Text")
 
         maid:Add(copyBtn.MouseButton1Click:Connect(function()
-            Core.Ripple(copyBtn, Color3.new(1, 1, 1), nil, themeCtrl.Colors.Elevated)
+            Core.Ripple(copyBtn, themeCtrl.Colors.Text, nil, themeCtrl.Colors.Elevated)
             local ok = Core.SafeCopy(codeStr)
             copyBtn.Text = ok and "Copied!" or "N/A"
             task.delay(1.4, function() if copyBtn.Parent then copyBtn.Text = "Copy" end end)
@@ -3496,12 +3512,22 @@ function Library._AttachControls(container, window)
         local isDouble = cfg.DoubleClick == true
 
         local bgToken = (variant == "primary" and "Accent") or (variant == "danger" and "Danger") or "Card"
-        local hoverToken = (variant == "primary" and "AccentHover") or (variant == "danger" and "Danger") or "CardHover"
         local textToken = (variant == "default") and "Text" or "AccentText"
+        local descToken = (variant == "default") and "SubText" or "AccentText"
 
-        local btn, stroke, rec = makeCard(desc and 48 or 34, name .. " " .. (desc or ""), cfg.Tooltip, true)
+        local function getHoverColor(c)
+            if variant == "primary" then
+                return c.AccentHover
+            elseif variant == "danger" then
+                local lum = 0.299 * c.Danger.R + 0.587 * c.Danger.G + 0.114 * c.Danger.B
+                return c.Danger:Lerp(lum > 0.55 and Color3.new(0, 0, 0) or Color3.new(1, 1, 1), 0.12)
+            end
+            return c.CardHover
+        end
+
+        -- Pass bgToken into makeCard so BackgroundColor3 is bound EXACTLY ONCE
+        local btn, stroke, rec = makeCard(desc and 48 or 34, name .. " " .. (desc or ""), cfg.Tooltip, true, bgToken)
         btn.BackgroundTransparency = (variant == "default") and 0.12 or 0.06
-        themeCtrl:Bind(btn, "BackgroundColor3", bgToken)
         if variant ~= "default" then stroke.Transparency = 1 end
 
         local content = Core.New("Frame", {
@@ -3522,7 +3548,9 @@ function Library._AttachControls(container, window)
         if cfg.Icon then
             ic = Core.CreateIcon(cfg.Icon, 14, themeCtrl.Colors[textToken], content)
             ic.ZIndex = 14
-            themeCtrl:OnChange(function(_, c) Core.RecolorIcon(ic, c[textToken]) end)
+            themeCtrl:OnChange(function(_, c)
+                if ic.Parent then Core.RecolorIcon(ic, c[textToken]) end
+            end)
         end
 
         local textCol = Core.New("Frame", {
@@ -3557,19 +3585,22 @@ function Library._AttachControls(container, window)
                 Text = Core.Loc(desc),
                 TextXAlignment = Enum.TextXAlignment.Left,
                 TextTruncate = Enum.TextTruncate.AtEnd,
+                TextTransparency = (variant == "default") and 0 or 0.16,
                 LayoutOrder = 2,
                 ZIndex = 14,
                 Parent = textCol,
             })
-            Core.ApplyFont(descLbl, "Regular", 10, (variant == "default") and themeCtrl.Colors.SubText or Color3.fromRGB(240, 240, 245))
-            if variant == "default" then themeCtrl:Bind(descLbl, "TextColor3", "SubText") end
+            Core.ApplyFont(descLbl, "Regular", 10, themeCtrl.Colors[descToken])
+            themeCtrl:Bind(descLbl, "TextColor3", descToken)
         end
 
         local chev = Core.CreateIcon("chevron-right", 12, themeCtrl.Colors[textToken], btn)
         chev.AnchorPoint = Vector2.new(1, 0.5)
         chev.Position = UDim2.new(1, -10, 0.5, 0)
         chev.ZIndex = 13
-        themeCtrl:OnChange(function(_, c) Core.RecolorIcon(chev, c[textToken]) end)
+        themeCtrl:OnChange(function(_, c)
+            if chev.Parent then Core.RecolorIcon(chev, c[textToken]) end
+        end)
 
         local h = makeBase(btn, rec)
         local armed, armGen = false, 0
@@ -3603,8 +3634,8 @@ function Library._AttachControls(container, window)
             isHovered = true
             if h._IsLocked() then return end
             Core.Tween(btn, "Fast", {
-                BackgroundColor3 = themeCtrl.Colors[hoverToken],
-                BackgroundTransparency = (variant == "danger") and 0 or ((variant == "primary") and 0 or 0.04),
+                BackgroundColor3 = getHoverColor(themeCtrl.Colors),
+                BackgroundTransparency = (variant == "default") and 0.04 or 0,
             })
         end))
         maid:Add(btn.MouseLeave:Connect(function()
@@ -3617,7 +3648,8 @@ function Library._AttachControls(container, window)
         maid:Add(btn.InputBegan:Connect(function(inp)
             if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
                 if not h._IsLocked() then
-                    Core.Ripple(btn, Color3.new(1, 1, 1), inp.Position, themeCtrl.Colors[isHovered and hoverToken or bgToken])
+                    local c = themeCtrl.Colors
+                    Core.Ripple(btn, c[textToken], inp.Position, isHovered and getHoverColor(c) or c[bgToken])
                 end
             end
         end))
@@ -3679,7 +3711,7 @@ function Library._AttachControls(container, window)
             AnchorPoint = Vector2.new(0, 0.5),
             Position = UDim2.new(0, value and 20 or 3, 0.5, 0),
             Size = UDim2.fromOffset(14, 14),
-            BackgroundColor3 = Color3.new(1, 1, 1),
+            BackgroundColor3 = value and themeCtrl.Colors.AccentText or themeCtrl.Colors.SubText,
             BorderSizePixel = 0,
             ZIndex = 14,
             Parent = trackFrame,
@@ -3694,13 +3726,16 @@ function Library._AttachControls(container, window)
             local c = themeCtrl.Colors
             local bg = v and c.Accent or c.InputBg
             local sc = v and c.Accent or c.Stroke
+            local kc = v and c.AccentText or c.SubText
             if instant then
                 trackFrame.BackgroundColor3 = bg
                 trStroke.Color = sc
+                knob.BackgroundColor3 = kc
                 knobSpring:Snap(v and 20 or 3)
             else
                 Core.Tween(trackFrame, "Fast", { BackgroundColor3 = bg })
                 Core.Tween(trStroke, "Fast", { Color = sc })
+                Core.Tween(knob, "Fast", { BackgroundColor3 = kc })
                 knobSpring:SetTarget(v and 20 or 3)
             end
         end
@@ -3764,7 +3799,7 @@ function Library._AttachControls(container, window)
         })
         Core.Corner(box, 5)
         local bs = Core.Stroke(box, value and themeCtrl.Colors.Accent or themeCtrl.Colors.Stroke, 1, 0.25)
-        local chk = Core.CreateIcon("check", 11, Color3.new(1, 1, 1), box)
+        local chk = Core.CreateIcon("check", 11, themeCtrl.Colors.AccentText, box)
         chk.AnchorPoint = Vector2.new(0.5, 0.5)
         chk.Position = UDim2.fromScale(0.5, 0.5)
         chk.Visible = value
@@ -3787,6 +3822,7 @@ function Library._AttachControls(container, window)
             local c = themeCtrl.Colors
             Core.Tween(box, "Fast", { BackgroundColor3 = v and c.Accent or c.InputBg })
             Core.Tween(bs, "Fast", { Color = v and c.Accent or c.Stroke })
+            if chk.Parent then Core.RecolorIcon(chk, c.AccentText) end
             chk.Visible = v
         end
         themeCtrl:OnChange(function() paint(value) end)
@@ -4028,7 +4064,7 @@ function Library._AttachControls(container, window)
         chev.AnchorPoint = Vector2.new(1, 0.5)
         chev.Position = UDim2.new(1, -8, 0.5, 0)
         chev.ZIndex = 14
-        themeCtrl:OnChange(function(_, c) Core.RecolorIcon(chev, c.Muted) end)
+        themeCtrl:OnChange(function(_, c) if chev.Parent then Core.RecolorIcon(chev, c.Muted) end end)
 
         local function isSelected(opt)
             if not isMulti then return value == opt end
@@ -4326,6 +4362,8 @@ function Library._AttachControls(container, window)
             Parent = trackBg,
         })
         Core.Corner(knob, 7)
+        local knobStroke = Core.Stroke(knob, themeCtrl.Colors.Stroke, 1, 0.35)
+        themeCtrl:Bind(knobStroke, "Color", "Stroke")
 
         local pctSpring = Core.Spring.new((value - minV) / (maxV - minV), 380, 30, function(a)
             local c = math.clamp(a, 0, 1)
@@ -4573,7 +4611,8 @@ function Library._AttachControls(container, window)
             Parent = card,
         })
         Core.Corner(swatch, 6)
-        Core.Stroke(swatch, Color3.new(1, 1, 1), 1, 0.6)
+        local swStroke = Core.Stroke(swatch, themeCtrl.Colors.Stroke, 1, 0.35)
+        themeCtrl:Bind(swStroke, "Color", "Stroke")
 
         local emitter = makeEmitter()
         local closePopupFn = nil
@@ -4723,7 +4762,7 @@ function Library._AttachControls(container, window)
                 ZIndex = 66,
                 Parent = popup,
             })
-            Core.ApplyFont(doneBtn, "Bold", 11, Color3.new(1, 1, 1))
+            Core.ApplyFont(doneBtn, "Bold", 11, themeCtrl.Colors.AccentText)
             Core.Corner(doneBtn, 5)
             doneBtn.MouseButton1Click:Connect(closer)
 
