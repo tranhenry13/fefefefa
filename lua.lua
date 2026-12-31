@@ -311,92 +311,288 @@ end
 Core.Spring = Spring
 
 -- ============================================================================
--- 6. Themes & Live Cross-Fade Binding Manager
+-- 6. Curated Themes (10 Palettes: 7 Dark, 3 Light) & Live Cross-Fade Manager
 -- ============================================================================
 
-local BaseObsidian = {
-    Background    = Color3.fromRGB(14, 15, 20),
-    Surface       = Color3.fromRGB(20, 22, 30),
-    Sidebar       = Color3.fromRGB(16, 18, 25),
-    Card          = Color3.fromRGB(26, 29, 39),
-    CardHover     = Color3.fromRGB(34, 38, 52),
-    Elevated      = Color3.fromRGB(32, 36, 48),
-    InputBg       = Color3.fromRGB(17, 19, 26),
-    Stroke        = Color3.fromRGB(56, 62, 82),
-    StrokeSoft    = Color3.fromRGB(40, 44, 58),
-    Text          = Color3.fromRGB(238, 241, 248),
-    SubText       = Color3.fromRGB(162, 170, 192),
-    Muted         = Color3.fromRGB(110, 118, 140),
-    Accent        = Color3.fromRGB(99, 102, 241),
-    AccentHover   = Color3.fromRGB(129, 140, 248),
-    AccentSoft    = Color3.fromRGB(42, 46, 86),
-    AccentText    = Color3.fromRGB(255, 255, 255),
-    Success       = Color3.fromRGB(34, 197, 94),
-    Warning       = Color3.fromRGB(245, 158, 11),
-    Danger        = Color3.fromRGB(239, 68, 68),
-    Info          = Color3.fromRGB(56, 189, 248),
-    GlassStart    = Color3.fromRGB(165, 180, 252),
-    GlassEnd      = Color3.fromRGB(46, 52, 74),
-    BlurColor     = Color3.fromRGB(22, 24, 34),
+local DEFAULT_THEME = "Flexoki Dark"
+
+local BaseTheme = {
+    Background  = Color3.fromRGB(16, 15, 15),    -- #100F0F
+    Surface     = Color3.fromRGB(28, 27, 26),    -- #1C1B1A
+    Sidebar     = Color3.fromRGB(22, 21, 20),
+    Card        = Color3.fromRGB(40, 39, 38),    -- #282726
+    CardHover   = Color3.fromRGB(52, 51, 49),    -- #343331
+    Elevated    = Color3.fromRGB(34, 33, 32),
+    InputBg     = Color3.fromRGB(20, 19, 18),
+    Stroke      = Color3.fromRGB(64, 62, 60),    -- #403E3C
+    StrokeSoft  = Color3.fromRGB(48, 46, 44),
+    Text        = Color3.fromRGB(206, 205, 195), -- #CECDC3
+    SubText     = Color3.fromRGB(135, 133, 128), -- #878580
+    Muted       = Color3.fromRGB(102, 100, 96),
+    Accent      = Color3.fromRGB(218, 112, 44),  -- #DA702C
+    AccentHover = Color3.fromRGB(236, 139, 73),  -- #EC8B49
+    AccentSoft  = Color3.fromRGB(64, 32, 13),    -- #40200D
+    AccentText  = Color3.fromRGB(16, 15, 15),    -- #100F0F
+    Success     = Color3.fromRGB(135, 154, 57),  -- #879A39
+    Warning     = Color3.fromRGB(208, 162, 21),  -- #D0A215
+    Danger      = Color3.fromRGB(209, 77, 65),   -- #D14D41
+    Info        = Color3.fromRGB(67, 133, 190),  -- #4385BE
+    GlassStart  = Color3.fromRGB(87, 86, 83),    -- #575653
+    GlassEnd    = Color3.fromRGB(28, 27, 26),
+    BlurColor   = Color3.fromRGB(16, 15, 15),
 }
 
 local function makeTheme(overrides)
-    local t = table.clone(BaseObsidian)
+    local t = table.clone(BaseTheme)
     for k, v in pairs(overrides or {}) do t[k] = v end
     return t
 end
 
 Library._themes = {
-    Obsidian = table.clone(BaseObsidian),
-    Midnight = makeTheme({
-        Background = Color3.fromRGB(9, 12, 20), Surface = Color3.fromRGB(14, 19, 31),
-        Sidebar = Color3.fromRGB(11, 15, 25), Card = Color3.fromRGB(19, 26, 42),
-        CardHover = Color3.fromRGB(26, 35, 56), Elevated = Color3.fromRGB(24, 33, 52),
-        InputBg = Color3.fromRGB(12, 17, 28), Stroke = Color3.fromRGB(44, 62, 92),
-        Accent = Color3.fromRGB(56, 189, 248), AccentHover = Color3.fromRGB(125, 211, 252),
-        AccentSoft = Color3.fromRGB(20, 56, 82), GlassStart = Color3.fromRGB(125, 211, 252),
-        GlassEnd = Color3.fromRGB(26, 40, 66), BlurColor = Color3.fromRGB(14, 20, 34),
+    -- 1. Strict Monochrome (zero blue/purple tint)
+    Graphite = makeTheme({
+        Background  = Color3.fromRGB(18, 18, 18),    -- #121212
+        Surface     = Color3.fromRGB(23, 23, 23),    -- #171717
+        Sidebar     = Color3.fromRGB(14, 14, 14),    -- #0E0E0E
+        Card        = Color3.fromRGB(28, 28, 28),    -- #1C1C1C
+        CardHover   = Color3.fromRGB(38, 38, 38),    -- #262626
+        Elevated    = Color3.fromRGB(33, 33, 33),    -- #212121
+        InputBg     = Color3.fromRGB(15, 15, 15),    -- #0F0F0F
+        Stroke      = Color3.fromRGB(56, 56, 56),    -- #383838
+        StrokeSoft  = Color3.fromRGB(40, 40, 40),    -- #282828
+        Text        = Color3.fromRGB(237, 237, 237), -- #EDEDED
+        SubText     = Color3.fromRGB(163, 163, 163), -- #A3A3A3
+        Muted       = Color3.fromRGB(115, 115, 115), -- #737373
+        Accent      = Color3.fromRGB(229, 229, 229), -- #E5E5E5
+        AccentHover = Color3.fromRGB(255, 255, 255), -- #FFFFFF
+        AccentSoft  = Color3.fromRGB(42, 42, 42),    -- #2A2A2A
+        AccentText  = Color3.fromRGB(18, 18, 18),    -- #121212
+        Success     = Color3.fromRGB(134, 197, 152),
+        Warning     = Color3.fromRGB(229, 184, 105),
+        Danger      = Color3.fromRGB(224, 108, 117),
+        Info        = Color3.fromRGB(148, 163, 184),
+        GlassStart  = Color3.fromRGB(64, 64, 64),
+        GlassEnd    = Color3.fromRGB(28, 28, 28),
+        BlurColor   = Color3.fromRGB(18, 18, 18),
     }),
+
+    -- 2. Flexoki Dark (warm analog ink)
+    ["Flexoki Dark"] = table.clone(BaseTheme),
+
+    -- 3. Flexoki Paper (light editorial ink-on-paper)
+    ["Flexoki Paper"] = makeTheme({
+        Background  = Color3.fromRGB(242, 240, 229), -- #F2F0E5
+        Surface     = Color3.fromRGB(248, 246, 236),
+        Sidebar     = Color3.fromRGB(230, 228, 217), -- #E6E4D9
+        Card        = Color3.fromRGB(255, 252, 240), -- #FFFCF0
+        CardHover   = Color3.fromRGB(230, 228, 217), -- #E6E4D9
+        Elevated    = Color3.fromRGB(255, 252, 240),
+        InputBg     = Color3.fromRGB(242, 240, 229),
+        Stroke      = Color3.fromRGB(206, 205, 195), -- #CECDC3
+        StrokeSoft  = Color3.fromRGB(218, 216, 206), -- #DAD8CE
+        Text        = Color3.fromRGB(16, 15, 15),    -- #100F0F
+        SubText     = Color3.fromRGB(111, 110, 105), -- #6F6E69
+        Muted       = Color3.fromRGB(135, 133, 128), -- #878580
+        Accent      = Color3.fromRGB(36, 131, 123),  -- #24837B
+        AccentHover = Color3.fromRGB(28, 108, 102),  -- #1C6C66
+        AccentSoft  = Color3.fromRGB(221, 241, 228), -- #DDF1E4
+        AccentText  = Color3.fromRGB(255, 252, 240), -- #FFFCF0
+        Success     = Color3.fromRGB(102, 128, 11),  -- #66800B
+        Warning     = Color3.fromRGB(173, 131, 1),   -- #AD8301
+        Danger      = Color3.fromRGB(175, 48, 41),   -- #AF3029
+        Info        = Color3.fromRGB(32, 94, 166),   -- #205EA6
+        GlassStart  = Color3.fromRGB(206, 205, 195),
+        GlassEnd    = Color3.fromRGB(242, 240, 229),
+        BlurColor   = Color3.fromRGB(242, 240, 229),
+    }),
+
+    -- 4. Gruvbox Dark (retro warm amber)
+    Gruvbox = makeTheme({
+        Background  = Color3.fromRGB(40, 40, 40),    -- #282828
+        Surface     = Color3.fromRGB(50, 48, 47),    -- #32302F
+        Sidebar     = Color3.fromRGB(29, 32, 33),    -- #1D2021
+        Card        = Color3.fromRGB(60, 56, 54),    -- #3C3836
+        CardHover   = Color3.fromRGB(80, 73, 69),    -- #504945
+        Elevated    = Color3.fromRGB(54, 50, 48),
+        InputBg     = Color3.fromRGB(29, 32, 33),    -- #1D2021
+        Stroke      = Color3.fromRGB(102, 92, 84),   -- #665C54
+        StrokeSoft  = Color3.fromRGB(80, 73, 69),    -- #504945
+        Text        = Color3.fromRGB(235, 219, 178), -- #EBDBB2
+        SubText     = Color3.fromRGB(213, 196, 161), -- #D5C4A1
+        Muted       = Color3.fromRGB(146, 131, 116), -- #928374
+        Accent      = Color3.fromRGB(254, 128, 25),  -- #FE8019
+        AccentHover = Color3.fromRGB(250, 189, 47),  -- #FABD2F
+        AccentSoft  = Color3.fromRGB(78, 52, 34),
+        AccentText  = Color3.fromRGB(29, 32, 33),    -- #1D2021
+        Success     = Color3.fromRGB(142, 192, 124), -- #8EC07C
+        Warning     = Color3.fromRGB(250, 189, 47),  -- #FABD2F
+        Danger      = Color3.fromRGB(251, 73, 52),   -- #FB4934
+        Info        = Color3.fromRGB(131, 165, 152), -- #83A598
+        GlassStart  = Color3.fromRGB(102, 92, 84),
+        GlassEnd    = Color3.fromRGB(40, 40, 40),
+        BlurColor   = Color3.fromRGB(29, 32, 33),
+    }),
+
+    -- 5. Gruvbox Light (warm parchment)
+    ["Gruvbox Light"] = makeTheme({
+        Background  = Color3.fromRGB(251, 241, 199), -- #FBF1C7
+        Surface     = Color3.fromRGB(235, 219, 178), -- #EBDBB2
+        Sidebar     = Color3.fromRGB(235, 219, 178), -- #EBDBB2
+        Card        = Color3.fromRGB(249, 245, 215), -- #F9F5D7
+        CardHover   = Color3.fromRGB(213, 196, 161), -- #D5C4A1
+        Elevated    = Color3.fromRGB(249, 245, 215),
+        InputBg     = Color3.fromRGB(249, 245, 215),
+        Stroke      = Color3.fromRGB(189, 174, 147), -- #BDAE93
+        StrokeSoft  = Color3.fromRGB(213, 196, 161), -- #D5C4A1
+        Text        = Color3.fromRGB(40, 40, 40),    -- #282828
+        SubText     = Color3.fromRGB(80, 73, 69),    -- #504945
+        Muted       = Color3.fromRGB(124, 111, 100), -- #7C6F64
+        Accent      = Color3.fromRGB(175, 58, 3),    -- #AF3A03
+        AccentHover = Color3.fromRGB(214, 93, 14),   -- #D65D0E
+        AccentSoft  = Color3.fromRGB(230, 210, 170),
+        AccentText  = Color3.fromRGB(251, 241, 199), -- #FBF1C7
+        Success     = Color3.fromRGB(66, 123, 88),   -- #427B58
+        Warning     = Color3.fromRGB(214, 93, 14),   -- #D65D0E
+        Danger      = Color3.fromRGB(204, 36, 29),   -- #CC241D
+        Info        = Color3.fromRGB(7, 102, 120),   -- #076678
+        GlassStart  = Color3.fromRGB(189, 174, 147),
+        GlassEnd    = Color3.fromRGB(251, 241, 199),
+        BlurColor   = Color3.fromRGB(235, 219, 178),
+    }),
+
+    -- 6. Everforest Dark Medium (calm sage & moss)
+    Everforest = makeTheme({
+        Background  = Color3.fromRGB(45, 53, 59),    -- #2D353B
+        Surface     = Color3.fromRGB(52, 63, 68),    -- #343F44
+        Sidebar     = Color3.fromRGB(37, 44, 49),
+        Card        = Color3.fromRGB(61, 72, 77),    -- #3D484D
+        CardHover   = Color3.fromRGB(71, 82, 88),    -- #475258
+        Elevated    = Color3.fromRGB(66, 78, 84),
+        InputBg     = Color3.fromRGB(37, 44, 49),
+        Stroke      = Color3.fromRGB(86, 98, 104),
+        StrokeSoft  = Color3.fromRGB(71, 82, 88),    -- #475258
+        Text        = Color3.fromRGB(211, 198, 170), -- #D3C6AA
+        SubText     = Color3.fromRGB(157, 169, 160), -- #9DA9A0
+        Muted       = Color3.fromRGB(133, 146, 137), -- #859289
+        Accent      = Color3.fromRGB(167, 192, 128), -- #A7C080
+        AccentHover = Color3.fromRGB(131, 192, 146), -- #83C092
+        AccentSoft  = Color3.fromRGB(66, 80, 71),    -- #425047
+        AccentText  = Color3.fromRGB(45, 53, 59),    -- #2D353B
+        Success     = Color3.fromRGB(167, 192, 128), -- #A7C080
+        Warning     = Color3.fromRGB(219, 188, 127), -- #DBBC7F
+        Danger      = Color3.fromRGB(230, 126, 128), -- #E67E80
+        Info        = Color3.fromRGB(127, 187, 179), -- #7FBBB3
+        GlassStart  = Color3.fromRGB(79, 88, 94),
+        GlassEnd    = Color3.fromRGB(45, 53, 59),
+        BlurColor   = Color3.fromRGB(45, 53, 59),
+    }),
+
+    -- 7. Rosé Pine (muted dusk plum & rose)
+    ["Rosé Pine"] = makeTheme({
+        Background  = Color3.fromRGB(25, 23, 36),    -- #191724
+        Surface     = Color3.fromRGB(31, 29, 46),    -- #1F1D2E
+        Sidebar     = Color3.fromRGB(22, 20, 32),
+        Card        = Color3.fromRGB(38, 35, 58),    -- #26233A
+        CardHover   = Color3.fromRGB(64, 61, 82),    -- #403D52
+        Elevated    = Color3.fromRGB(38, 35, 58),    -- #26233A
+        InputBg     = Color3.fromRGB(33, 32, 46),    -- #21202E
+        Stroke      = Color3.fromRGB(82, 79, 103),   -- #524F67
+        StrokeSoft  = Color3.fromRGB(64, 61, 82),    -- #403D52
+        Text        = Color3.fromRGB(224, 222, 244), -- #E0DEF4
+        SubText     = Color3.fromRGB(144, 140, 170), -- #908CAA
+        Muted       = Color3.fromRGB(110, 106, 134), -- #6E6A86
+        Accent      = Color3.fromRGB(235, 188, 186), -- #EBBCBA
+        AccentHover = Color3.fromRGB(242, 204, 201),
+        AccentSoft  = Color3.fromRGB(64, 61, 82),    -- #403D52
+        AccentText  = Color3.fromRGB(25, 23, 36),    -- #191724
+        Success     = Color3.fromRGB(156, 207, 216), -- #9CCFD8
+        Warning     = Color3.fromRGB(246, 193, 119), -- #F6C177
+        Danger      = Color3.fromRGB(235, 111, 146), -- #EB6F92
+        Info        = Color3.fromRGB(49, 116, 143),  -- #31748F
+        GlassStart  = Color3.fromRGB(82, 79, 103),
+        GlassEnd    = Color3.fromRGB(25, 23, 36),
+        BlurColor   = Color3.fromRGB(25, 23, 36),
+    }),
+
+    -- 8. Rosé Pine Dawn (light warm linen & coastal pine)
+    ["Rosé Pine Dawn"] = makeTheme({
+        Background  = Color3.fromRGB(250, 244, 237), -- #FAF4ED
+        Surface     = Color3.fromRGB(244, 237, 232), -- #F4EDE8
+        Sidebar     = Color3.fromRGB(244, 237, 232), -- #F4EDE8
+        Card        = Color3.fromRGB(255, 250, 243), -- #FFFAF3
+        CardHover   = Color3.fromRGB(242, 233, 225), -- #F2E9E1
+        Elevated    = Color3.fromRGB(255, 250, 243), -- #FFFAF3
+        InputBg     = Color3.fromRGB(255, 250, 243), -- #FFFAF3
+        Stroke      = Color3.fromRGB(206, 202, 205), -- #CECACD
+        StrokeSoft  = Color3.fromRGB(223, 218, 217), -- #DFDAD9
+        Text        = Color3.fromRGB(70, 66, 97),    -- #464261
+        SubText     = Color3.fromRGB(121, 117, 147), -- #797593
+        Muted       = Color3.fromRGB(152, 147, 165), -- #9893A5
+        Accent      = Color3.fromRGB(40, 105, 131),  -- #286983
+        AccentHover = Color3.fromRGB(32, 86, 108),
+        AccentSoft  = Color3.fromRGB(228, 236, 238),
+        AccentText  = Color3.fromRGB(255, 250, 243), -- #FFFAF3
+        Success     = Color3.fromRGB(86, 148, 159),  -- #56949F
+        Warning     = Color3.fromRGB(234, 157, 52),  -- #EA9D34
+        Danger      = Color3.fromRGB(180, 99, 122),  -- #B4637A
+        Info        = Color3.fromRGB(144, 122, 169), -- #907AA9
+        GlassStart  = Color3.fromRGB(206, 202, 205),
+        GlassEnd    = Color3.fromRGB(250, 244, 237),
+        BlurColor   = Color3.fromRGB(250, 244, 237),
+    }),
+
+    -- 9. Catppuccin Mocha (Peach accent)
+    Catppuccin = makeTheme({
+        Background  = Color3.fromRGB(30, 30, 46),    -- #1E1E2E
+        Surface     = Color3.fromRGB(24, 24, 37),    -- #181825
+        Sidebar     = Color3.fromRGB(24, 24, 37),    -- #181825
+        Card        = Color3.fromRGB(49, 50, 68),    -- #313244
+        CardHover   = Color3.fromRGB(69, 71, 90),    -- #45475A
+        Elevated    = Color3.fromRGB(49, 50, 68),    -- #313244
+        InputBg     = Color3.fromRGB(17, 17, 27),    -- #11111B
+        Stroke      = Color3.fromRGB(88, 91, 112),   -- #585B70
+        StrokeSoft  = Color3.fromRGB(69, 71, 90),    -- #45475A
+        Text        = Color3.fromRGB(205, 214, 244), -- #CDD6F4
+        SubText     = Color3.fromRGB(166, 173, 200), -- #A6ADC8
+        Muted       = Color3.fromRGB(108, 112, 134), -- #6C7086
+        Accent      = Color3.fromRGB(250, 179, 135), -- #FAB387
+        AccentHover = Color3.fromRGB(249, 226, 175), -- #F9E2AF
+        AccentSoft  = Color3.fromRGB(62, 50, 60),
+        AccentText  = Color3.fromRGB(17, 17, 27),    -- #11111B
+        Success     = Color3.fromRGB(166, 227, 161), -- #A6E3A1
+        Warning     = Color3.fromRGB(249, 226, 175), -- #F9E2AF
+        Danger      = Color3.fromRGB(243, 139, 168), -- #F38BA8
+        Info        = Color3.fromRGB(137, 180, 250), -- #89B4FA
+        GlassStart  = Color3.fromRGB(88, 91, 112),
+        GlassEnd    = Color3.fromRGB(30, 30, 46),
+        BlurColor   = Color3.fromRGB(24, 24, 37),
+    }),
+
+    -- 10. Nord (Polar Night & Frost)
     Nord = makeTheme({
-        Background = Color3.fromRGB(36, 42, 54), Surface = Color3.fromRGB(46, 52, 64),
-        Sidebar = Color3.fromRGB(40, 46, 58), Card = Color3.fromRGB(59, 66, 82),
-        CardHover = Color3.fromRGB(67, 76, 94), Elevated = Color3.fromRGB(64, 72, 90),
-        InputBg = Color3.fromRGB(42, 48, 60), Stroke = Color3.fromRGB(84, 96, 118),
-        Text = Color3.fromRGB(236, 239, 244), SubText = Color3.fromRGB(200, 208, 222),
-        Muted = Color3.fromRGB(142, 154, 176), Accent = Color3.fromRGB(136, 192, 208),
-        AccentHover = Color3.fromRGB(158, 212, 226), AccentSoft = Color3.fromRGB(56, 82, 96),
-        GlassStart = Color3.fromRGB(168, 214, 228), GlassEnd = Color3.fromRGB(64, 74, 94),
-        BlurColor = Color3.fromRGB(46, 52, 64),
-    }),
-    Emerald = makeTheme({
-        Background = Color3.fromRGB(11, 18, 15), Surface = Color3.fromRGB(16, 26, 22),
-        Sidebar = Color3.fromRGB(13, 21, 18), Card = Color3.fromRGB(22, 35, 30),
-        CardHover = Color3.fromRGB(30, 46, 39), Elevated = Color3.fromRGB(26, 42, 36),
-        InputBg = Color3.fromRGB(14, 23, 19), Stroke = Color3.fromRGB(44, 74, 62),
-        Accent = Color3.fromRGB(16, 185, 129), AccentHover = Color3.fromRGB(52, 211, 153),
-        AccentSoft = Color3.fromRGB(18, 62, 48), GlassStart = Color3.fromRGB(110, 231, 183),
-        GlassEnd = Color3.fromRGB(26, 48, 40), BlurColor = Color3.fromRGB(14, 26, 22),
-    }),
-    Rose = makeTheme({
-        Background = Color3.fromRGB(18, 12, 16), Surface = Color3.fromRGB(27, 18, 24),
-        Sidebar = Color3.fromRGB(22, 15, 20), Card = Color3.fromRGB(36, 24, 33),
-        CardHover = Color3.fromRGB(48, 32, 44), Elevated = Color3.fromRGB(44, 30, 40),
-        InputBg = Color3.fromRGB(23, 15, 21), Stroke = Color3.fromRGB(80, 48, 70),
-        Accent = Color3.fromRGB(244, 63, 94), AccentHover = Color3.fromRGB(251, 113, 133),
-        AccentSoft = Color3.fromRGB(76, 24, 42), GlassStart = Color3.fromRGB(253, 164, 175),
-        GlassEnd = Color3.fromRGB(56, 32, 48), BlurColor = Color3.fromRGB(28, 16, 24),
-    }),
-    Light = makeTheme({
-        Background = Color3.fromRGB(242, 244, 248), Surface = Color3.fromRGB(255, 255, 255),
-        Sidebar = Color3.fromRGB(234, 238, 245), Card = Color3.fromRGB(248, 249, 252),
-        CardHover = Color3.fromRGB(236, 240, 248), Elevated = Color3.fromRGB(255, 255, 255),
-        InputBg = Color3.fromRGB(240, 242, 247), Stroke = Color3.fromRGB(203, 210, 224),
-        StrokeSoft = Color3.fromRGB(222, 227, 236), Text = Color3.fromRGB(20, 24, 34),
-        SubText = Color3.fromRGB(82, 92, 112), Muted = Color3.fromRGB(128, 138, 160),
-        Accent = Color3.fromRGB(79, 70, 229), AccentHover = Color3.fromRGB(99, 102, 241),
-        AccentSoft = Color3.fromRGB(224, 227, 255), AccentText = Color3.fromRGB(255, 255, 255),
-        GlassStart = Color3.fromRGB(255, 255, 255), GlassEnd = Color3.fromRGB(190, 198, 218),
-        BlurColor = Color3.fromRGB(245, 247, 252),
+        Background  = Color3.fromRGB(46, 52, 64),    -- #2E3440
+        Surface     = Color3.fromRGB(59, 66, 82),    -- #3B4252
+        Sidebar     = Color3.fromRGB(39, 44, 54),
+        Card        = Color3.fromRGB(67, 76, 94),    -- #434C5E
+        CardHover   = Color3.fromRGB(76, 86, 106),   -- #4C566A
+        Elevated    = Color3.fromRGB(67, 76, 94),    -- #434C5E
+        InputBg     = Color3.fromRGB(39, 44, 54),
+        Stroke      = Color3.fromRGB(92, 104, 128),
+        StrokeSoft  = Color3.fromRGB(76, 86, 106),   -- #4C566A
+        Text        = Color3.fromRGB(236, 239, 244), -- #ECEFF4
+        SubText     = Color3.fromRGB(216, 222, 233), -- #D8DEE9
+        Muted       = Color3.fromRGB(123, 136, 161),
+        Accent      = Color3.fromRGB(136, 192, 208), -- #88C0D0
+        AccentHover = Color3.fromRGB(143, 188, 187), -- #8FBCBB
+        AccentSoft  = Color3.fromRGB(53, 72, 86),
+        AccentText  = Color3.fromRGB(46, 52, 64),    -- #2E3440
+        Success     = Color3.fromRGB(163, 190, 140), -- #A3BE8C
+        Warning     = Color3.fromRGB(235, 203, 139), -- #EBCB8B
+        Danger      = Color3.fromRGB(191, 97, 106),  -- #BF616A
+        Info        = Color3.fromRGB(129, 161, 193), -- #81A1C1
+        GlassStart  = Color3.fromRGB(76, 86, 106),
+        GlassEnd    = Color3.fromRGB(46, 52, 64),
+        BlurColor   = Color3.fromRGB(46, 52, 64),
     }),
 }
 
@@ -414,9 +610,10 @@ end
 
 -- Creates a reactive theme binder per window (supports smooth cross-fade)
 function Core.CreateThemeController(initialName)
+    local resolved = Library._themes[initialName] and initialName or DEFAULT_THEME
     local ctrl = {
-        Name      = Library._themes[initialName] and initialName or "Obsidian",
-        Colors    = Library._themes[initialName] or Library._themes.Obsidian,
+        Name      = resolved,
+        Colors    = Library._themes[resolved],
         _bindings = {}, -- { inst, prop, token }
         _cbs      = {},
     }
@@ -649,33 +846,104 @@ function Core.RecolorIcon(iconObj, color)
 end
 
 -- ============================================================================
--- 9. Click Ripple, Text Measure, Clipboard & Config Filesystem Helpers
+-- 9. Click Feedback (Zero-Child Flash), Text Measure, Clipboard & Config FS
 -- ============================================================================
 
-function Core.Ripple(btn, color, inputPos)
-    if not btn or not btn.Parent then return end
-    btn.ClipsDescendants = true
-    local absPos, absSz = btn.AbsolutePosition, btn.AbsoluteSize
-    local lx = inputPos and math.clamp(inputPos.X - absPos.X, 0, absSz.X) or absSz.X * 0.5
-    local ly = inputPos and math.clamp(inputPos.Y - absPos.Y, 0, absSz.Y) or absSz.Y * 0.5
-    local maxD = math.max(absSz.X, absSz.Y) * 2.2
-    local dot = Core.New("Frame", {
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.fromOffset(lx, ly),
-        Size = UDim2.fromOffset(6, 6),
-        BackgroundColor3 = color or Color3.new(1, 1, 1),
-        BackgroundTransparency = 0.72,
-        BorderSizePixel = 0,
-        ZIndex = (btn.ZIndex or 1) + 5,
-        Parent = btn,
-    })
-    Core.New("UICorner", { CornerRadius = UDim.new(1, 0), Parent = dot })
-    local tw = TweenService:Create(dot, TweenInfo.new(0.42, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-        Size = UDim2.fromOffset(maxD, maxD),
-        BackgroundTransparency = 1,
-    })
-    tw:Play()
-    tw.Completed:Connect(function() dot:Destroy() end)
+do
+    local flashStates = setmetatable({}, { __mode = "k" })
+    local hookedTargets = setmetatable({}, { __mode = "k" })
+    local IN_INFO = TweenInfo.new(0.045, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+    local OUT_INFO = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+
+    local function colorDist(a, b)
+        return math.abs(a.R - b.R) + math.abs(a.G - b.G) + math.abs(a.B - b.B)
+    end
+
+    local function cancelFlash(target)
+        local st = flashStates[target]
+        if not st then return end
+        st.cancelled = true
+        st.gen += 1
+        if st.tween then
+            pcall(function() st.tween:Cancel() end)
+            st.tween = nil
+        end
+        flashStates[target] = nil
+    end
+
+    function Core.Ripple(target, color, _inputPos, restColor)
+        if typeof(target) ~= "Instance" or not target:IsA("GuiObject") or not target.Parent then
+            return
+        end
+
+        if not hookedTargets[target] then
+            hookedTargets[target] = true
+            target.Destroying:Connect(function()
+                cancelFlash(target)
+            end)
+        end
+
+        local st = flashStates[target]
+        local baseColor, baseTrans
+        if st and not st.cancelled then
+            baseColor = (typeof(restColor) == "Color3") and restColor or st.baseColor
+            baseTrans = st.baseTrans
+            st.baseColor = baseColor
+            if st.tween then
+                pcall(function() st.tween:Cancel() end)
+                st.tween = nil
+            end
+            st.gen += 1
+        else
+            baseColor = (typeof(restColor) == "Color3") and restColor or target.BackgroundColor3
+            baseTrans = target.BackgroundTransparency
+            st = { baseColor = baseColor, baseTrans = baseTrans, gen = 1, cancelled = false }
+            flashStates[target] = st
+        end
+
+        local myGen = st.gen
+        local tint = (typeof(color) == "Color3") and color or Color3.new(1, 1, 1)
+        local isGhost = baseTrans >= 0.95
+
+        local goalIn, goalOut, peakColor, peakTrans
+        if isGhost then
+            peakColor = tint
+            peakTrans = 0.86
+            goalIn = { BackgroundColor3 = peakColor, BackgroundTransparency = peakTrans }
+            goalOut = { BackgroundColor3 = baseColor, BackgroundTransparency = baseTrans }
+        else
+            peakColor = baseColor:Lerp(tint, 0.20)
+            peakTrans = baseTrans
+            goalIn = { BackgroundColor3 = peakColor }
+            goalOut = { BackgroundColor3 = baseColor }
+        end
+
+        local inTween = TweenService:Create(target, IN_INFO, goalIn)
+        st.tween = inTween
+        inTween.Completed:Connect(function(playbackState)
+            if playbackState ~= Enum.PlaybackState.Completed then return end
+            if st.cancelled or st.gen ~= myGen or not target.Parent then return end
+
+            if isGhost and math.abs(target.BackgroundTransparency - peakTrans) > 0.03 then
+                flashStates[target] = nil
+                return
+            end
+            if (not isGhost) and colorDist(target.BackgroundColor3, peakColor) > 0.03 then
+                flashStates[target] = nil
+                return
+            end
+
+            local outTween = TweenService:Create(target, OUT_INFO, goalOut)
+            st.tween = outTween
+            outTween.Completed:Connect(function(outState)
+                if outState == Enum.PlaybackState.Completed and st.gen == myGen then
+                    flashStates[target] = nil
+                end
+            end)
+            outTween:Play()
+        end)
+        inTween:Play()
+    end
 end
 
 function Core.MeasureText(text, fontObj, textSize, maxWidth)
