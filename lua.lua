@@ -794,6 +794,28 @@ function Core.AttachControls(container, window)
     end
 end
 
+-- Helper: compute cumulative UIScale affecting a GuiObject
+local function getEffectiveScale(inst)
+    local s = 1
+    local cur = inst
+    while cur do
+        if cur:IsA("GuiBase2d") then
+            local uiScale = cur:FindFirstChildOfClass("UIScale")
+            if uiScale then
+                s *= uiScale.Scale
+            end
+        end
+        if cur:IsA("LayerCollector") then break end
+        cur = cur.Parent
+    end
+    return (s > 0.001) and s or 1
+end
+
+-- Helper: strip RichText tags (e.g. <font color="...">) for plain-text labels
+local function stripRichText(s)
+    return (tostring(s or ""):gsub("<[^>]+>", ""))
+end
+
 -- ============================================================================
 -- 10. Window Factory
 -- ============================================================================
@@ -1046,9 +1068,6 @@ function Library:CreateWindow(cfg)
     Window._glassStroke = glassStroke
     Window._blurObj = blurObj
 
-    -- Soft ambient drop shadow behind main window
-
-
     -- ========================================================================
     -- Header Bar (Title, Subtitle, Dynamic Tags, FPS/Ping Pill, Buttons)
     -- ========================================================================
@@ -1209,12 +1228,16 @@ function Library:CreateWindow(cfg)
         end))
     end
 
+    local lastHeaderBtnDown = 0
+    local cancelMainDrag = function() end
+
     local function makeHeaderIconBtn(iconName, order, tip, onClick)
         local b = Core.New("TextButton", {
             Size = UDim2.fromOffset(26, 26),
             BackgroundTransparency = 1,
             Text = "",
             AutoButtonColor = false,
+            ClipsDescendants = true,
             LayoutOrder = order,
             ZIndex = 14,
             Parent = rightHeader,
@@ -1234,6 +1257,12 @@ function Library:CreateWindow(cfg)
         maid:Add(b.MouseLeave:Connect(function()
             Core.Tween(b, "Fast", { BackgroundTransparency = 1 })
             Core.RecolorIcon(ic, themeCtrl.Colors.SubText)
+        end))
+        maid:Add(b.InputBegan:Connect(function(inp)
+            if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                lastHeaderBtnDown = os.clock()
+                cancelMainDrag()
+            end
         end))
         maid:Add(b.MouseButton1Click:Connect(function()
             Core.Ripple(b, themeCtrl.Colors.Text)
@@ -1354,13 +1383,26 @@ function Library:CreateWindow(cfg)
     maid:Add(indY)
     maid:Add(indH)
 
-    local function syncIndicatorToTab(tab, instant)
+    local function syncIndicatorToTab(tab, instant, retried)
         if not tab or not tab._navBtn then return end
         local btn = tab._navBtn
         task.defer(function()
-            if Window._destroyed or not btn.Parent then return end
-            local relY = (btn.AbsolutePosition.Y - tabScroll.AbsolutePosition.Y) + tabScroll.CanvasPosition.Y + 6
-            local relH = math.max(14, btn.AbsoluteSize.Y - 12)
+            if Window._destroyed or not btn.Parent or not tabScroll.Parent then return end
+            if btn.AbsoluteSize.Y <= 0 then
+                if not retried then
+                    local conn
+                    conn = RunService.Heartbeat:Connect(function()
+                        conn:Disconnect()
+                        if not Window._destroyed and Window._activeTab == tab then
+                            syncIndicatorToTab(tab, instant, true)
+                        end
+                    end)
+                end
+                return
+            end
+            local scale = getEffectiveScale(tabScroll)
+            local relY = ((btn.AbsolutePosition.Y - tabScroll.AbsolutePosition.Y) / scale) + tabScroll.CanvasPosition.Y + 6
+            local relH = math.max(14, (btn.AbsoluteSize.Y / scale) - 12)
             tabIndicator.Visible = true
             if instant then
                 indY:Snap(relY)
@@ -1586,6 +1628,9 @@ function Library:CreateWindow(cfg)
     -- ========================================================================
 
     local openBtnCfg = type(cfg.OpenButton) == "table" and cfg.OpenButton or {}
+    local openBtnHasCustomTitle = (openBtnCfg.Title ~= nil and openBtnCfg.Title ~= "")
+    local rawOpenTitle = openBtnHasCustomTitle and openBtnCfg.Title or (cfg.Title or "Open UI")
+
     local openPill = Core.New("TextButton", {
         Name = "OpenButtonPill",
         Position = UDim2.fromOffset(24, 90),
@@ -1616,7 +1661,8 @@ function Library:CreateWindow(cfg)
         AutomaticSize = Enum.AutomaticSize.X,
         Size = UDim2.fromOffset(0, 20),
         BackgroundTransparency = 1,
-        Text = Core.Loc(openBtnCfg.Title or cfg.Title or "Open UI"),
+        RichText = false,
+        Text = stripRichText(Core.Loc(rawOpenTitle)),
         ZIndex = 96,
         Parent = openPill,
     })
@@ -1624,30 +1670,52 @@ function Library:CreateWindow(cfg)
     themeCtrl:Bind(pLabel, "TextColor3", "Text")
 
     do
-        local dragging, moved, dragStart, startPos = false, false, nil, nil
+        local dragging, moved, dragInput = false, false, nil
+        local dragStart, startAbsPos = Vector2.zero, Vector2.zero
+
         maid:Add(openPill.InputBegan:Connect(function(inp)
             if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
                 dragging = true
                 moved = false
-                dragStart = inp.Position
-                startPos = openPill.Position
+                dragInput = inp
+                dragStart = Vector2.new(inp.Position.X, inp.Position.Y)
+                startAbsPos = openPill.AbsolutePosition
             end
         end))
         maid:Add(UserInputService.InputChanged:Connect(function(inp)
             if not dragging then return end
-            if inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch then
-                local delta = inp.Position - dragStart
+            if inp.UserInputType == Enum.UserInputType.MouseMovement or inp == dragInput then
+                local delta = Vector2.new(inp.Position.X, inp.Position.Y) - dragStart
                 if delta.Magnitude > 5 then moved = true end
-                openPill.Position = UDim2.fromOffset(startPos.X.Offset + delta.X, startPos.Y.Offset + delta.Y)
+                local pAbs = screenGui.AbsolutePosition
+                local pSize = screenGui.AbsoluteSize
+                if pSize.X <= 0 or pSize.Y <= 0 then
+                    local cam = workspace.CurrentCamera
+                    pSize = cam and cam.ViewportSize or Vector2.new(1280, 720)
+                end
+                local pScale = getEffectiveScale(screenGui)
+                local pillSize = openPill.AbsoluteSize
+                local nx = math.clamp(startAbsPos.X + delta.X, pAbs.X, math.max(pAbs.X, pAbs.X + pSize.X - pillSize.X))
+                local ny = math.clamp(startAbsPos.Y + delta.Y, pAbs.Y, math.max(pAbs.Y, pAbs.Y + pSize.Y - pillSize.Y))
+                local anchorOff = pillSize * openPill.AnchorPoint
+                openPill.Position = UDim2.fromOffset(
+                    (nx + anchorOff.X - pAbs.X) / pScale,
+                    (ny + anchorOff.Y - pAbs.Y) / pScale
+                )
             end
         end))
         maid:Add(UserInputService.InputEnded:Connect(function(inp)
-            if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+            if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp == dragInput then
                 if dragging and not moved then
                     Window:SetVisible(true)
                 end
                 dragging = false
+                dragInput = nil
             end
+        end))
+        maid:Add(UserInputService.WindowFocusReleased:Connect(function()
+            dragging = false
+            dragInput = nil
         end))
     end
 
@@ -1656,37 +1724,54 @@ function Library:CreateWindow(cfg)
     -- ========================================================================
 
     if cfg.UIDraggable ~= false then
-        local dragging, dragInput, dragStart, startPos = false, nil, nil, nil
+        local dragging, dragInput = false, nil
+        local dragStart, startAbsPos = Vector2.zero, Vector2.zero
+
+        cancelMainDrag = function()
+            dragging = false
+            dragInput = nil
+        end
+
         maid:Add(header.InputBegan:Connect(function(inp)
             if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                if os.clock() - lastHeaderBtnDown < 0.05 then return end
                 dragging = true
                 dragInput = inp
-                dragStart = inp.Position
-                startPos = main.AbsolutePosition
-                local abs = main.AbsoluteSize
-                main.AnchorPoint = Vector2.new(0, 0)
-                main.Position = UDim2.fromOffset(startPos.X, startPos.Y)
-                main.Size = UDim2.fromOffset(abs.X, abs.Y)
+                dragStart = Vector2.new(inp.Position.X, inp.Position.Y)
+                startAbsPos = main.AbsolutePosition
                 Window:_ClosePopup()
             end
         end))
         maid:Add(UserInputService.InputChanged:Connect(function(inp)
             if not dragging then return end
             if inp.UserInputType == Enum.UserInputType.MouseMovement or inp == dragInput then
-                local delta = inp.Position - dragStart
-                local cam = workspace.CurrentCamera
-                local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
-                local w = main.AbsoluteSize.X
-                local nx = math.clamp(startPos.X + delta.X, -w + 72, vp.X - 72)
-                local ny = math.clamp(startPos.Y + delta.Y, 0, vp.Y - 40)
-                main.Position = UDim2.fromOffset(nx, ny)
+                local delta = Vector2.new(inp.Position.X, inp.Position.Y) - dragStart
+                local pAbs = screenGui.AbsolutePosition
+                local pSize = screenGui.AbsoluteSize
+                if pSize.X <= 0 or pSize.Y <= 0 then
+                    local cam = workspace.CurrentCamera
+                    pSize = cam and cam.ViewportSize or Vector2.new(1280, 720)
+                end
+                local pScale = getEffectiveScale(screenGui)
+                local winSize = main.AbsoluteSize
+                local anchorOff = winSize * main.AnchorPoint
+
+                local nx = math.clamp(startAbsPos.X + delta.X, pAbs.X - winSize.X + 72, pAbs.X + pSize.X - 72)
+                local ny = math.clamp(startAbsPos.Y + delta.Y, pAbs.Y, pAbs.Y + pSize.Y - 40)
+
+                main.Position = UDim2.fromOffset(
+                    (nx + anchorOff.X - pAbs.X) / pScale,
+                    (ny + anchorOff.Y - pAbs.Y) / pScale
+                )
             end
         end))
         maid:Add(UserInputService.InputEnded:Connect(function(inp)
             if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp == dragInput then
                 dragging = false
+                dragInput = nil
             end
         end))
+        maid:Add(UserInputService.WindowFocusReleased:Connect(cancelMainDrag))
     end
 
     if cfg.Resizable ~= false then
@@ -1714,29 +1799,47 @@ function Library:CreateWindow(cfg)
             Core.New("UICorner", { CornerRadius = UDim.new(1, 0), Parent = d })
             themeCtrl:Bind(d, "BackgroundColor3", "Muted")
         end
-        local resizing, rStart, sSize = false, nil, nil
+
+        local resizing, rInput = false, nil
+        local rStart, sSize, sTopLeft = Vector2.zero, Vector2.zero, Vector2.zero
+
         maid:Add(grip.InputBegan:Connect(function(inp)
             if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
                 resizing = true
-                rStart = inp.Position
-                sSize = main.AbsoluteSize
+                rInput = inp
+                rStart = Vector2.new(inp.Position.X, inp.Position.Y)
+                local totalScale = getEffectiveScale(main)
+                sSize = Vector2.new(main.AbsoluteSize.X / totalScale, main.AbsoluteSize.Y / totalScale)
+                sTopLeft = main.AbsolutePosition - screenGui.AbsolutePosition
                 Window:_ClosePopup()
             end
         end))
         maid:Add(UserInputService.InputChanged:Connect(function(inp)
             if not resizing then return end
-            if inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch then
-                local delta = inp.Position - rStart
-                local nw = math.clamp(sSize.X + delta.X, minSize.X, maxSize.X)
-                local nh = math.clamp(sSize.Y + delta.Y, minSize.Y, maxSize.Y)
+            if inp.UserInputType == Enum.UserInputType.MouseMovement or inp == rInput then
+                local delta = Vector2.new(inp.Position.X, inp.Position.Y) - rStart
+                local pScale = getEffectiveScale(screenGui)
+                local curTotalScale = getEffectiveScale(main)
+                local nw = math.clamp(sSize.X + (delta.X / curTotalScale), minSize.X, maxSize.X)
+                local nh = math.clamp(sSize.Y + (delta.Y / curTotalScale), minSize.Y, maxSize.Y)
                 main.Size = UDim2.fromOffset(nw, nh)
+                -- Pin top-left corner so AnchorPoint (0.5, 0.5) expands strictly down-right
+                main.Position = UDim2.fromOffset(
+                    (sTopLeft.X + nw * main.AnchorPoint.X * curTotalScale) / pScale,
+                    (sTopLeft.Y + nh * main.AnchorPoint.Y * curTotalScale) / pScale
+                )
                 syncIndicatorToTab(Window._activeTab, true)
             end
         end))
         maid:Add(UserInputService.InputEnded:Connect(function(inp)
-            if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+            if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp == rInput then
                 resizing = false
+                rInput = nil
             end
+        end))
+        maid:Add(UserInputService.WindowFocusReleased:Connect(function()
+            resizing = false
+            rInput = nil
         end))
     end
 
@@ -1910,7 +2013,11 @@ function Library:CreateWindow(cfg)
     end
 
     function Window:SetTitle(text)
-        titleLabel.Text = Core.Loc(text)
+        local resolved = Core.Loc(text)
+        titleLabel.Text = resolved
+        if not openBtnHasCustomTitle and pLabel and pLabel.Parent then
+            pLabel.Text = stripRichText(resolved)
+        end
     end
 
     function Window:SetSubtitle(text)
@@ -1944,6 +2051,11 @@ function Library:CreateWindow(cfg)
             mainScale.Scale = 0.93
             Core.Tween(mainScale, "Pop", { Scale = 1 })
             syncIndicatorToTab(self._activeTab, true)
+            task.delay(0.05, function()
+                if myGen == self._visGen and self._visible and not self._destroyed then
+                    syncIndicatorToTab(self._activeTab, true)
+                end
+            end)
         else
             Core.Tween(mainScale, "Close", { Scale = 0.92 })
             task.delay(0.19, function()
@@ -2230,6 +2342,7 @@ function Library:CreateWindow(cfg)
             BackgroundTransparency = 1,
             Text = "",
             AutoButtonColor = false,
+            ClipsDescendants = true,
             LayoutOrder = orderIdx,
             ZIndex = 13,
             Parent = tabListHolder,
