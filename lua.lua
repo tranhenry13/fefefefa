@@ -618,8 +618,14 @@ function Core.CreateThemeController(initialName)
         _cbs      = {},
     }
 
-    function ctrl:Bind(inst, prop, token)
+function ctrl:Bind(inst, prop, token)
         inst[prop] = self.Colors[token]
+        for _, b in ipairs(self._bindings) do
+            if b.inst == inst and b.prop == prop then
+                b.token = token
+                return inst
+            end
+        end
         table.insert(self._bindings, { inst = inst, prop = prop, token = token })
         return inst
     end
@@ -3514,7 +3520,9 @@ function Library._AttachControls(container, window)
         local bgToken = (variant == "primary" and "Accent") or (variant == "danger" and "Danger") or "Card"
         local textToken = (variant == "default") and "Text" or "AccentText"
         local descToken = (variant == "default") and "SubText" or "AccentText"
-
+        Core.ApplyFont(descLbl, "Regular", 10, themeCtrl.Colors[descToken])
+        descLbl.TextTransparency = (variant == "default") and 0 or 0.16
+        themeCtrl:Bind(descLbl, "TextColor3", descToken)
         local function getHoverColor(c)
             if variant == "primary" then
                 return c.AccentHover
